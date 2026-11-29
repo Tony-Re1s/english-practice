@@ -1351,8 +1351,6 @@ def messages_box(kids: list, key: str = "msg") -> None:
     astros = db.pref_all("astronauta")
 
     open_key = f"{key}_open"
-    if len(kids) == 1:                    # só uma conversa: abre direto
-        ss[open_key] = kids[0]
     to = ss.get(open_key)
     if to not in kids:
         to = ss[open_key] = None
@@ -1389,7 +1387,7 @@ def messages_box(kids: list, key: str = "msg") -> None:
     to_name = family.info(to).get("child") or to_name
     sent, back = ui.msg_panel(items, KID_PHRASES, key=f"{key}_panel_{to}",
                               who=to_name, avatar=to_av, sub="recados em inglês · somem em 7 dias",
-                              back=len(kids) > 1,
+                              back=True,
                               empty=f"Mande o primeiro recado para {to_name}! 👇",
                               hint="👉 Deslize as frases e toque para mandar · toque num recado para ouvir")
     if back:

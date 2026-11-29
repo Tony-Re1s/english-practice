@@ -980,6 +980,12 @@ def login_screen(title: str, subtitle: str, restricted: bool = False) -> None:
 _MSG_CSS = """
 .mp { font-family:'Nunito',system-ui,sans-serif; color:#F2F5FF; border-radius:20px; overflow:hidden;
   background:rgba(10,14,40,.72); border:2px solid rgba(126,232,255,.35); }
+.mp-hd { display:flex; align-items:center; gap:10px; padding:9px 12px; background:rgba(126,232,255,.12);
+  border-bottom:1px solid rgba(255,255,255,.12); }
+.mp-hd .av { width:38px; height:38px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+  font-size:24px; background:rgba(255,255,255,.14); }
+.mp-hd b { display:block; font-size:16.5px; font-weight:900; }
+.mp-hd small { font-size:11.5px; opacity:.72; font-weight:700; }
 .mp-log { max-height:clamp(180px, 38vh, 300px); overflow-y:auto; padding:10px 10px 4px; scroll-behavior:smooth; }
 .mp-row { display:flex; margin:5px 0; }
 .mp-row.me { justify-content:flex-end; }
@@ -1012,6 +1018,11 @@ export default function (component) {
     const vs = ss.getVoices(); const v = vs.find(v => /en-US/.test(v.lang) && /(Samantha|Ava|Aria|Jenny|Google US)/.test(v.name)) || vs.find(v => /^en/.test(v.lang));
     if (v) u.voice = v; ss.resume(); if (ss.speaking || ss.pending) { ss.cancel(); setTimeout(() => ss.speak(u), 120); } else ss.speak(u);
   } catch (e) {} };
+  if (data.who) {
+    const hd = document.createElement('div'); hd.className = 'mp-hd';
+    hd.innerHTML = `<div class="av">${esc(data.avatar || '🧑‍🚀')}</div><div><b>${esc(data.who)}</b><small>${esc(data.sub || '')}</small></div>`;
+    root.appendChild(hd);
+  }
   const log = document.createElement('div'); log.className = 'mp-log';
   const items = data.thread || [];
   if (!items.length) log.innerHTML = `<div class="mp-empty">${esc(data.empty || 'Say hi! 👋')}</div>`;
@@ -1040,9 +1051,11 @@ export default function (component) {
 _msgs = st.components.v2.component("english_msgs", css=_MSG_CSS, js=_MSG_JS)
 
 
-def msg_panel(thread: list[dict], phrases: list[tuple], key: str, empty: str = "", hint: str = ""):
+def msg_panel(thread: list[dict], phrases: list[tuple], key: str, empty: str = "", hint: str = "",
+              who: str = "", avatar: str = "", sub: str = ""):
     """Conversa compacta (rolagem) + frases prontas em chips que deslizam. Retorna o índice da frase enviada."""
-    res = _msgs(key=key, data={"thread": thread, "phrases": phrases, "empty": empty, "hint": hint},
+    res = _msgs(key=key, data={"thread": thread, "phrases": phrases, "empty": empty, "hint": hint,
+                               "who": who, "avatar": avatar, "sub": sub},
                 on_send_change=lambda: None)
     v = getattr(res, "send", None)
     return v.get("i") if isinstance(v, dict) else None

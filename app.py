@@ -1361,8 +1361,11 @@ def messages_box(kids: list, key: str = "msg") -> None:
         db.msg_seen(email, to)
     items = [{"text": m["text"], "pt": KID_PT.get(m["text"], ""), "mine": m["from_email"] == email}
              for m in thread[-20:]]
+    to_name, to_av = compete.profile(to, astros)
+    to_name = family.info(to).get("child") or to_name
     sent = ui.msg_panel(items, KID_PHRASES, key=f"{key}_panel_{to}",
-                        empty=f"Mande o primeiro recado para {compete.profile(to, astros)[0]}! 👇",
+                        who=to_name, avatar=to_av, sub="recados em inglês · somem em 7 dias",
+                        empty=f"Mande o primeiro recado para {to_name}! 👇",
                         hint="👉 Deslize as frases e toque para mandar · toque num recado para ouvir")
     if sent is not None and 0 <= sent < len(KID_PHRASES):
         db.msg_send(email, to, KID_PHRASES[sent][0])

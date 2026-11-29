@@ -73,3 +73,32 @@ def mark_delivered(email: str, week: str, value: bool = True) -> None:
         if p.get("week") == week:
             p["delivered"] = value
     db.set_pref(email, "premios", json.dumps(h))
+
+
+# --- Meta diária de desenhos: X por dia, acumulando o que faltar (o ideal é deixar sempre zerado) ---
+DEFAULT_VIDEOS = 1
+
+
+def video_cfg(email: str) -> dict:
+    c = _load(email, "meta_videos", {})
+    today = datetime.now(BRT).date().isoformat()
+    if not c.get("since"):            # começa a contar a partir do primeiro dia em que a meta aparece
+        c = {"per_day": int(c.get("per_day", DEFAULT_VIDEOS)), "since": today}
+        db.set_pref(email, "meta_videos", json.dumps(c))
+    return {"per_day": int(c.get("per_day", DEFAULT_VIDEOS)), "since": c["since"]}
+
+
+def save_video_cfg(email: str, per_day: int) -> None:
+    """Mudar a meta recomeça a conta a partir de hoje (zera o que estava acumulado)."""
+    db.set_pref(email, "meta_videos", json.dumps({"per_day": int(per_day),
+                                                   "since": datetime.now(BRT).date().isoformat()}))
+
+
+def videos_pending(email: str) -> tuple[int, int, int]:
+    """(faltando, feitos desde o começo, meta por dia). Faltando = dias × meta − feitos (nunca negativo)."""
+    c = video_cfg(email)
+    if c["per_day"] <= 0:
+        return 0, 0, 0
+    days = (datetime.now(BRT).date() - datetime.fromisoformat(c["since"]).date()).days + 1
+    done = db.videos_done_since(email, c["since"])
+    return max(0, days * c["per_day"] - done), done, c["per_day"]

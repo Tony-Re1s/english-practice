@@ -691,6 +691,17 @@ def goal_editor(kid_email: str, key: str, kid_name: str = "a criança") -> None:
             goals.save_cfg(kid_email, int(g), pz or goals.DEFAULT_PRIZE, on)
             st.toast("Meta salva ✅")
             st.rerun()
+    vp, vd, vper = goals.videos_pending(kid_email)
+    vopts = {0: "Desligada", 1: "1 por dia", 2: "2 por dia", 3: "3 por dia"}
+    nv = st.segmented_control("🎬 Meta de desenhos em inglês", list(vopts), format_func=lambda k: vopts[k],
+                              default=vper if vper in vopts else 1, key=f"vmeta_{key}")
+    if nv is not None and nv != vper:
+        goals.save_video_cfg(kid_email, nv)
+        st.toast("Salvo ✅ (a conta recomeça hoje)")
+        st.rerun()
+    if vper:
+        st.caption(f"Assistiu e respondeu {vd} desenho(s) desde que a meta começou · "
+                   + (f"**faltam {vp}** (vai acumulando até zerar)" if vp else "**em dia** ✅"))
     hist = goals.history(kid_email)
     if hist:
         st.markdown("**🏆 Prêmios conquistados**")
@@ -1574,6 +1585,9 @@ def kids_galaxy(lvl: str, done: dict) -> None:
         if new_prize:
             ss.prize_party = new_prize
             notify_prize(email, name, new_prize)
+    vp, _vd, vper = goals.videos_pending(email) if db.enabled() and not prof.is_admin else (0, 0, 0)
+    if vper:   # meta de desenhos (independe da meta da semana)
+        hud.append({"t": f"🎬 {vp}" if vp else "🎬 ✓", "ok": not vp})
     if KIDS_PROFILE and kid_minutes_limit():
         hud.append({"t": f"⏳ {max(0, kid_minutes_limit() - report.kid_minutes_today(email))} min"})
     in_gal = sum(1 for n in range(first, last + 1) if n in done)
@@ -1597,6 +1611,15 @@ def kids_galaxy(lvl: str, done: dict) -> None:
         ss.kid_inside, ss.kid_lvl = int(pick), lvl
         st.rerun()
 
+    if vper and vp:
+        st.markdown(f'<div class="kp-card" style="display:flex;align-items:center;gap:12px;border-color:#FF8AD8">'
+                    f'<div style="font-size:2.2rem">🎬</div><div><b style="font-size:1.1rem">'
+                    f'Falta{"m" if vp > 1 else ""} {vp} desenho{"s" if vp > 1 else ""} em inglês!</b><br>'
+                    f'<span style="color:#AFC0E8">Meta: {vper} por dia. Assista e responda as perguntas '
+                    f'para zerar.</span></div></div>', unsafe_allow_html=True)
+        if st.button("🎬 Assistir agora", type="primary", width="stretch", key="go_videos"):
+            ss.kid_tab = "desenhos"
+            st.rerun()
     if KIDS_PROFILE and db.enabled():
         n_msg = sum(db.msg_unread(email).values())
         if n_msg:

@@ -496,3 +496,11 @@ def msg_last(user: str) -> dict:
                      from ep_messages where (from_email = %s or to_email = %s) and ts > now() - interval '7 days') t
                    order by other, ts desc""", (user, user, user, user), fetch=True)
     return {r["other"]: r for r in rows}
+
+
+def videos_done_since(user_email: str, since: str) -> int:
+    """Desenhos assistidos e respondidos desde a data (AAAA-MM-DD, horário de Brasília). Repetir um vídeo conta."""
+    rows = _run("""select count(*) as n from ep_video_done
+                   where user_email = %s and (ts at time zone 'America/Sao_Paulo')::date >= %s::date""",
+                (user_email, since), fetch=True)
+    return int(rows[0]["n"]) if rows else 0

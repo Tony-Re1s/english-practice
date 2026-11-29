@@ -70,7 +70,36 @@ def _overtake(adult: str, kind: str, lead: int) -> tuple[bool, int | None]:
         allst[adult] = d
         db.set_pref("__app__", "ritmo_dia", json.dumps(allst))
         return True, lead
-    return True, d[kind]                      # quem decide se ainda está na frente é quem chama
+    return d[kind] > 0, d[kind]               # quem decide se ainda está na frente é quem chama
+
+
+def force_overtake(adult: str) -> dict:
+    """Botão "Passar": o parceiro passa na frente agora (Corrida e, se a criança tiver recorde, Desafio).
+    Pode tocar quantas vezes quiser; tocou no dia, a ultrapassagem automática daquele dia não acontece."""
+    kset = pacers().get(adult, set())
+    if not kset:
+        return {}
+    race = {r["email"]: r["points"] for r in board(only=kset | {adult})}
+    chal = {r["email"]: r["score"] for r in challenge_board(only=kset | {adult})}
+    leads = {"corrida": min(race.get(k, 0) for k in kset),
+             "desafio": min((chal[k] for k in kset if k in chal), default=0)}
+    day = datetime.now(BRT).date().isoformat()
+    try:
+        allst = json.loads(db.get_pref("__app__", "ritmo_dia") or "{}")
+    except Exception:
+        allst = {}
+    d = allst.get(adult) or {}
+    if d.get("date") != day:
+        d = {"date": day}
+    for kind, lead in leads.items():
+        if lead > 0:
+            d[kind] = lead
+        else:
+            d.setdefault(kind, 0)      # nada para passar ainda; mas o automático de hoje não dispara mais
+    d["manual"] = True
+    allst[adult] = d
+    db.set_pref("__app__", "ritmo_dia", json.dumps(allst))
+    return leads
 
 
 def ahead_by(lead: int, kind: str) -> int:

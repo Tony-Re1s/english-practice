@@ -813,6 +813,8 @@ def users_view() -> None:
         if new_pace != pace_on:
             compete.set_pacer(email, cur["email"], new_pace)
             st.toast("Salvo ✅")
+        if pace_on:
+            pacer_box("users")
     if cur and st.button(f"🗑️ Remover {cur['email']}", width="stretch"):
         db.delete_user(cur["email"])
         st.rerun()
@@ -1236,6 +1238,7 @@ def race_view(lvl: str) -> None:
         st.rerun()
     if not db.enabled():
         return
+    pacer_box("race")
     mine = friends_box()
     st.markdown('<div style="font-size:1.3rem;font-weight:900;margin:18px 0 4px">🏆 Recordes do desafio (semana)</div>',
                 unsafe_allow_html=True)
@@ -1245,6 +1248,33 @@ def race_view(lvl: str) -> None:
                 f'{compete.GOAL_KID} pts, adulto {compete.GOAL_ADULT} pts. ⭐ estrela = 10 · 💬 fala = 2 · 🎬 vídeo = 15 · '
                 'recomeça toda segunda.</div>', unsafe_allow_html=True)
     st.markdown(race_track_html(compete.board(only=mine)), unsafe_allow_html=True)
+
+
+def pacer_box(key: str = "pass") -> None:
+    """Só para o adulto parceiro de corrida: botão para passar a criança agora (pouquinho à frente)."""
+    if not db.enabled():
+        return
+    kset = compete.pacers().get(email, set())
+    if not kset:
+        return
+    astros = db.pref_all("astronauta")
+    names = " e ".join(compete.profile(k, astros)[0] for k in sorted(kset))
+    race = {r["email"]: r["points"] for r in compete.board(only=kset | {email})}
+    chal = {r["email"]: r["score"] for r in compete.challenge_board(only=kset | {email})}
+    kid_r = min(race.get(k, 0) for k in kset)
+    ahead = race.get(email, 0) > kid_r
+    kid_c = [chal[k] for k in kset if k in chal]
+    st.markdown(f'<div class="kp-card"><b>🏁 Corrida com {html_escape(names)}</b><br>'
+                f'Corrida: você {race.get(email, 0)} × {kid_r} {"✅ você na frente" if ahead else "— ele na frente"}'
+                + (f'<br>⚡ Desafio: você {chal.get(email, 0)} × {min(kid_c)}' if kid_c else "")
+                + '<br><small style="opacity:.75">Passa só um pouquinho e fica parado até ele passar de novo. '
+                  'Se você não tocar no dia, a ultrapassagem acontece sozinha uma vez.</small></div>',
+                unsafe_allow_html=True)
+    if st.button(f"⚡ Passar {names}", type="primary", width="stretch", key=f"pace_go_{key}",
+                 disabled=kid_r <= 0 and not kid_c):
+        compete.force_overtake(email)
+        st.toast(f"Você passou {names}! 🚀")
+        st.rerun()
 
 
 def friends_box() -> set:

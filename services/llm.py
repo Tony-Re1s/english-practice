@@ -58,3 +58,22 @@ def session_summary(transcript: str, corrections: list[dict], cefr: str, api_key
     )
     text = "".join(b.text for b in resp.content if b.type == "text").strip()
     return text, _usage(resp, SUMMARY_MODEL)
+
+
+
+def session_summary_stream(transcript: str, corrections: list[dict], cefr: str, api_key: str | None, out: dict):
+    """Igual ao session_summary, mas devolve o texto aos pedaços (para mostrar enquanto escreve).
+    No fim, out['usage'] recebe o consumo."""
+    corr_txt = "\n".join(
+        f"- Aluno: {c['original']} → Melhor: {c['better']} ({c['tip_pt']})" for c in corrections
+    ) or "(nenhuma correção durante a sessão)"
+    user_msg = f"TRANSCRIÇÃO:\n{transcript}\n\nCORREÇÕES FEITAS NA HORA:\n{corr_txt}"
+    with _client(_need(api_key)).messages.stream(
+        model=SUMMARY_MODEL,
+        max_tokens=SUMMARY_MAX_TOKENS,
+        system=SUMMARY_SYSTEM.format(cefr=cefr),
+        messages=[{"role": "user", "content": user_msg}],
+    ) as stream:
+        for piece in stream.text_stream:
+            yield piece
+        out["usage"] = _usage(stream.get_final_message(), SUMMARY_MODEL)

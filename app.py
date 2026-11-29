@@ -348,15 +348,53 @@ def finish_session() -> None:
         db.end_session(ss.session_id, None)
         reset_session()
         return
-    with st.spinner("Montando seu resumo..."):
-        try:
-            ss.summary, u = llm.session_summary(transcript_text(), ss.corrections, LEVELS[ss.level]["cefr"],
-                                                prof.keys.get("anthropic"))
-            log(step="resumo", provider="Anthropic", model=u["model"], ok=True,
-                input_tokens=u["input_tokens"], output_tokens=u["output_tokens"])
-        except Exception as e:
-            log(step="resumo", provider="Anthropic", model=llm.SUMMARY_MODEL, ok=False, error=str(e)[:500])
-            ss.summary = "_Não consegui gerar o resumo desta vez._"
+    # aviso grande no meio da tela (o spinner comum ficava escondido atrás do microfone) e o texto
+    # aparecendo enquanto é escrito
+    kids = bool(LEVELS[ss.level].get("kids"))
+    title = "🤖 O Bip está anotando o que você aprendeu…" if kids else "📋 Gerando seu resumo…"
+    box = st.empty()
+
+    def show(text: str) -> None:
+        def line(t: str) -> str:   # markdown simples → HTML numa linha só (quebra de linha solta o HTML)
+            t = html_escape(t.strip())
+            if t.startswith("#"):
+                return f'<b style="color:#7EE8FF">{t.lstrip("#").strip()}</b>'
+            if t.startswith(("- ", "* ")):
+                t = "• " + t[2:]
+            return t.replace("**", "")
+        body = ("<br>".join(line(x) for x in text[-1800:].split("\n") if x.strip()) if text else
+                "Lendo a conversa e separando erros, frases e vocabulário…")
+        box.markdown(
+            '<div style="position:fixed;inset:0;z-index:9999;background:rgba(5,8,25,.78);display:flex;'
+            'align-items:center;justify-content:center;padding:18px">'
+            '<div style="width:min(560px,100%);max-height:80vh;overflow:hidden;border-radius:22px;padding:18px 18px 14px;'
+            'background:#121B3A;border:2px solid #7EE8FF;box-shadow:0 20px 60px rgba(0,0,0,.6);color:#F2F5FF">'
+            f'<div style="display:flex;align-items:center;gap:12px;font-weight:900;font-size:1.15rem">'
+            '<div style="width:26px;height:26px;border-radius:50%;border:4px solid rgba(126,232,255,.25);'
+            'border-top-color:#7EE8FF;animation:epspin .9s linear infinite"></div>'
+            f'{title}</div>'
+            '<div style="font-size:.85rem;opacity:.7;margin:4px 0 10px">Leva alguns segundos. Não feche o app.</div>'
+            '<div style="font-size:.92rem;line-height:1.4;max-height:52vh;overflow:hidden;'
+            'display:flex;flex-direction:column;justify-content:flex-end;opacity:.9">'
+            f'{body}</div></div></div><style>@keyframes epspin {{ to {{ transform:rotate(360deg) }} }}</style>',
+            unsafe_allow_html=True)
+    show("")
+    try:
+        out, text, shown = {}, "", 0
+        for piece in llm.session_summary_stream(transcript_text(), ss.corrections, LEVELS[ss.level]["cefr"],
+                                                prof.keys.get("anthropic"), out):
+            text += piece
+            if len(text) - shown >= 40 or "\n" in piece:   # atualiza a tela a cada pedacinho
+                show(text)
+                shown = len(text)
+        ss.summary = text.strip() or "_Não consegui gerar o resumo desta vez._"
+        u = out.get("usage") or {}
+        log(step="resumo", provider="Anthropic", model=u.get("model", llm.SUMMARY_MODEL), ok=True,
+            input_tokens=u.get("input_tokens"), output_tokens=u.get("output_tokens"))
+    except Exception as e:
+        log(step="resumo", provider="Anthropic", model=llm.SUMMARY_MODEL, ok=False, error=str(e)[:500])
+        ss.summary = "_Não consegui gerar o resumo desta vez._"
+    box.empty()
     db.end_session(ss.session_id, ss.summary)
 
 

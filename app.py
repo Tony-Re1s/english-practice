@@ -16,7 +16,7 @@ from config import (DEFAULT_LEVEL, LEVELS, LIVE_MAX_SESSION_MIN, LIVE_MODEL, LIV
 from prompts import (FREE_TALK_OPEN, FREE_TALK_ROLE, LIVE_SYSTEM, SCENARIOS, START_MESSAGE, TOPIC_ROLE,
                      TUTOR_SYSTEM)
 from services import album, compete, family, galaxy, goals, i18n, nav, notify, pronounce, report, rewards, space, db, learn, live, llm, users, voice
-from syllabus import topic_for
+from syllabus import SYLLABUS, topic_for
 from services.voice_chat import voice_chat
 
 st.set_page_config(page_title="English Practice", page_icon="static/favicon.png", layout="centered",
@@ -570,7 +570,7 @@ def settings_view() -> None:
         with st.expander("👩‍🚀 Meu astronauta (nome, rosto e nave)"):
             astro_form("astro_settings", "Mude o nome, quem você é no jogo ou a nave quando quiser:")
     if prof.is_admin and db.enabled():
-        opts = {3: "3 por dia", 5: "5 por dia", 10: "10 por dia", 0: "Sem limite"}
+        opts = {3: "3 por dia", 5: "5 por dia", 10: "1 galáxia (10)", 20: "2 galáxias (20)", 30: "3 galáxias (30)", 0: "Sem limite"}
         cur_lim = daily_limit()
         new_lim = st.segmented_control("🪐 Planetas novos por dia (perfil infantil)", list(opts),
                                        format_func=lambda k: opts[k], default=cur_lim if cur_lim in opts else 3,
@@ -785,6 +785,23 @@ def users_view() -> None:
             st.success(f"Salvo: {target}")
             st.rerun()
     if cur and cur.get("level") == "crianca":
+        with st.expander(f"🪐 Progresso — {cur.get('name') or cur['email']}", expanded=True):
+            kdone = db.exercises_done_map(cur["email"], "crianca")
+            if kdone:
+                last = max(kdone)
+                nxt_n = last + 1
+                stars_k = sum(galaxy.stars_for(*v) for v in kdone.values())
+                today_k = db.kid_today_nums(cur["email"], "crianca")
+                lim_k = _acct_pref("kid_limit", rewards.DAILY_LIMIT)
+                st.markdown(f"- **{len(kdone)} planetas** concluídos · ⭐ {stars_k} estrelas\n"
+                            f"- Último: **{space.stop(last)['pt']}** ({space.stop(last)['galaxy']}) · "
+                            f"próximo: **{space.stop(nxt_n)['pt']}** — tema: _{topic_for('crianca', nxt_n)[0]}_\n"
+                            f"- Hoje: {len(today_k)} planeta(s) novo(s)"
+                            + (f" de {lim_k} por dia" if lim_k else " (sem limite por dia)") + "\n"
+                            f"- As missões são criadas na hora, sem fim: depois dos {len(SYLLABUS['crianca'])} temas, "
+                            "tudo volta em revisão com frases novas.")
+            else:
+                st.caption("Ainda não concluiu nenhum planeta.")
         with st.expander(f"🎯 Meta da semana e prêmio — {cur.get('name') or cur['email']}", expanded=True):
             goal_editor(cur["email"], key="adm_" + cur["email"], kid_name=cur.get("name") or "a criança")
         kname = cur.get("name") or "a criança"
@@ -869,7 +886,7 @@ def parents_view() -> None:
         st.markdown("**✅ Palavras que já acerta:** " + (", ".join(know) if know else "—"))
         st.markdown("**🔁 Vale treinar junto:** " + (", ".join(review) if review else "nada! 🎉"))
     with t2:
-        opts = {3: "3 por dia", 5: "5 por dia", 10: "10 por dia", 0: "Sem limite"}
+        opts = {3: "3 por dia", 5: "5 por dia", 10: "1 galáxia (10)", 20: "2 galáxias (20)", 30: "3 galáxias (30)", 0: "Sem limite"}
         cur = daily_limit()
         new = st.segmented_control("🪐 Planetas novos por dia", list(opts), format_func=lambda k: opts[k],
                                    default=cur if cur in opts else 3, key="fam_limit")
@@ -1028,6 +1045,14 @@ def kid_time_tick() -> None:
         except ValueError:
             cur = 0
         db.set_pref(email, f"tempo:{day}", str(round(cur + delta, 1)))
+
+
+def kid_limit_hit(lvl: str, num: int, done: dict) -> bool:
+    """Planeta novo além do limite do dia? (refazer um planeta já visitado nunca é bloqueado)."""
+    lim = daily_limit()
+    if not KIDS_PROFILE or lim <= 0 or num in done or not db.enabled():
+        return False
+    return len(db.kid_today_nums(email, lvl)) >= lim
 
 
 def daily_limit() -> int:
@@ -1481,6 +1506,14 @@ def _say(text: str) -> None:
 def kids_planet(lvl: str, num: int, done: dict) -> None:
     """Dentro do planeta: o mapa some e a missão vira uma trilha de paradas."""
     info = space.stop(num)
+    if kid_limit_hit(lvl, num, done):   # ex.: veio do "próximo planeta" depois de bater o limite do dia
+        galaxy.mascot("Great job today! See you tomorrow! 🌙",
+                      f"Muito bem hoje! {info['pt']} fica para amanhã. Você pode refazer os planetas que já "
+                      "visitou ou jogar o ⚡ Desafio!", party=True, key=f"kp_lim_{num}")
+        if st.button("🛰️ Voltar para a galáxia", type="primary", width="stretch", key="kp_lim_back"):
+            ss.kid_inside = None
+            st.rerun()
+        return
     st.markdown(galaxy.TRAIL_CSS, unsafe_allow_html=True)
     ui.dive_bg(info["surf"] or info["img"], surface=bool(info["surf"]))
     if st.button("🛰️ Voltar para a galáxia", key="kp_back"):
@@ -1543,7 +1576,11 @@ def kids_planet(lvl: str, num: int, done: dict) -> None:
             galaxy.mascot(f"Mission complete! {'⭐' * galaxy.stars_for(score, total)}",
                           f"Missão cumprida em {info['pt']}! Você acertou {score} de {total}.", party=True,
                           confetti=True, hat=hat, key=f"kp_party_{num}")
-            if st.button("🚀 Voar para o próximo planeta", type="primary", width="stretch", key=f"kp_next_{num}"):
+            if kid_limit_hit(lvl, num + 1, done):
+                st.markdown('<div class="kp-card" style="text-align:center">🌙 Por hoje chega de planetas novos! '
+                            'Amanhã tem mais. Você pode refazer os que já visitou ou jogar o ⚡ Desafio.</div>',
+                            unsafe_allow_html=True)
+            elif st.button("🚀 Voar para o próximo planeta", type="primary", width="stretch", key=f"kp_next_{num}"):
                 ss.kid_inside = num + 1
                 st.rerun()
         else:

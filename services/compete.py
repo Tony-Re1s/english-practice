@@ -4,6 +4,7 @@ Pontos da semana (de segunda a domingo):
   ⭐ cada estrela de exercício/missão = 10 pts · 💬 cada fala na conversa = 2 pts · 🎬 cada vídeo respondido = 15 pts
 """
 import json
+import zlib
 from datetime import datetime, timedelta, timezone
 
 from services import db, galaxy
@@ -50,6 +51,35 @@ def set_pacer(adult: str, kid: str, on: bool) -> None:
         db.friend_answer(adult, kid, True)
 
 
+def _overtake(adult: str, kind: str, lead: int) -> tuple[bool, int | None]:
+    """Uma vez por dia o parceiro passa na frente (num horário que muda a cada dia, entre 9h e 19h) e fica lá
+    até a criança fazer mais pontos; aí ela passa de novo. Guarda em __app__/ritmo_dia."""
+    now = datetime.now(BRT)
+    day = now.date().isoformat()
+    try:
+        allst = json.loads(db.get_pref("__app__", "ritmo_dia") or "{}")
+    except Exception:
+        allst = {}
+    d = allst.get(adult) or {}
+    if d.get("date") != day:
+        d = {"date": day}
+    if kind not in d:
+        if lead <= 0 or now.hour < 9 + zlib.crc32(day.encode()) % 11:
+            return False, None
+        d[kind] = lead                        # a ultrapassagem de hoje começa agora
+        allst[adult] = d
+        db.set_pref("__app__", "ritmo_dia", json.dumps(allst))
+        return True, lead
+    return True, d[kind]                      # quem decide se ainda está na frente é quem chama
+
+
+def ahead_by(lead: int, kind: str) -> int:
+    """Quanto o parceiro fica na frente: pouquinho, para dar vontade de passar."""
+    if kind == "desafio":
+        return 2 + zlib.crc32(datetime.now(BRT).date().isoformat().encode()) % 4      # 2 a 5 pontos
+    return min(12, max(3, round(lead * 0.03)))
+
+
 def paced(real: int, lead: int) -> int:
     """Pontos mostrados do parceiro: pertinho da criança (não fica muito para trás), mas nunca na frente."""
     if lead <= 0:
@@ -90,7 +120,13 @@ def board(only: set | None = None) -> list[dict]:
     for adult, kset in pace.items():   # o parceiro fica sempre um pouco atrás da criança que vai pior
         leads = [shown[k] for k in kset if k in pts]
         if leads:
-            shown[adult] = paced(shown[adult], min(leads))
+            lead = min(leads)
+            on, base = _overtake(adult, "corrida", lead)
+            v = paced(shown[adult], lead)
+            if on:   # ultrapassagem do dia: fica parado um pouco à frente até a criança passar dele
+                target = base + ahead_by(base, "corrida")
+                v = max(v, target if lead < target else min(target, lead - 1))
+            shown[adult] = v
     if only is not None:
         for u in only:
             pts.setdefault(u, {"stars": 0, "turns": 0, "videos": 0})
@@ -138,11 +174,17 @@ def challenge_board(only: set | None = None) -> list[dict]:
             continue
         if d.get("week") == week_tag() and d.get("week_best"):
             best[u] = int(d["week_best"])
-    for adult, kset in pace.items():   # recorde do parceiro também fica abaixo do da criança
-        if adult in best:
-            leads = [best[k] for k in kset if k in best]
-            cap = min(leads) - max(3, round(min(leads) * 0.06)) if leads else 0
-            best[adult] = min(best[adult], cap)
+    for adult, kset in pace.items():   # recorde do parceiro fica abaixo do da criança (menos 1x por dia)
+        leads = [best[k] for k in kset if k in best]
+        lead = min(leads) if leads else 0
+        on, base = _overtake(adult, "desafio", lead) if lead else (False, None)
+        if adult in best or on:
+            cap = lead - max(3, round(lead * 0.06)) if lead else 0
+            v = min(best.get(adult, 0), cap)
+            if on:   # recorde do dia um pouco acima do dela, até ela bater
+                target = base + ahead_by(base, "desafio")
+                v = max(v, target if lead < target else min(target, lead - 1))
+            best[adult] = v
             if best[adult] <= 0:
                 best.pop(adult)
     out = []

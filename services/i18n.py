@@ -156,7 +156,7 @@ EN = {
     "No nível Infantil o app vira sempre o tema Espaço.": "At the Kids level the app always uses the Space theme.",
     "🪐 Planetas novos por dia (perfil infantil)": "🪐 New planets per day (kids profile)",
     "⏳ Tempo de uso por dia (perfil infantil)": "⏳ Daily screen time (kids profile)",
-    "3 por dia": "3 a day", "5 por dia": "5 a day", "10 por dia": "10 a day", "Sem limite": "No limit", "1 hora": "1 hour",
+    "1 galáxia (10)": "1 galaxy (10)", "2 galáxias (20)": "2 galaxies (20)", "3 galáxias (30)": "3 galaxies (30)", "3 por dia": "3 a day", "5 por dia": "5 a day", "10 por dia": "10 a day", "Sem limite": "No limit", "1 hora": "1 hour",
     "Refazer planetas que ele já visitou e o ⚡ Desafio nunca contam no limite.":
         "Replaying visited planets and the ⚡ Challenge never count towards the limit.",
     "Conta só o tempo usando de verdade. Quando acaba, o Bip se despede e o app só volta no dia seguinte.":

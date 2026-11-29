@@ -49,6 +49,9 @@ SCHEMA = [
     """create table if not exists ep_friends (
         from_email text, to_email text, status text default 'pending', ts timestamptz default now(),
         primary key (from_email, to_email))""",
+    """create table if not exists ep_messages (
+        id bigserial primary key, from_email text, to_email text, text text, ts timestamptz default now(),
+        seen boolean default false)""",
 ]
 
 _lock = threading.Lock()
@@ -457,3 +460,29 @@ def week_report(user_email: str) -> dict:
                  (user_email,), fetch=True)
     return {"exercises": ex, "videos": vids[0]["n"] if vids else 0,
             "talks": talks[0]["n"] if talks else 0, "talk_turns": talks[0]["turns"] if talks else 0}
+
+
+# --- recados entre crianças amigas (somem sozinhos depois de 7 dias) -----------------------
+def msg_purge() -> None:
+    _run("delete from ep_messages where ts < now() - interval '7 days'")
+
+
+def msg_send(frm: str, to: str, text: str) -> None:
+    _run("insert into ep_messages (from_email, to_email, text) values (%s,%s,%s)", (frm, to, text[:120]))
+
+
+def msg_thread(a: str, b: str, limit: int = 30) -> list[dict]:
+    rows = _run("""select from_email, text, ts from ep_messages
+                   where ((from_email = %s and to_email = %s) or (from_email = %s and to_email = %s))
+                   and ts > now() - interval '7 days' order by ts desc limit %s""", (a, b, b, a, limit), fetch=True)
+    return list(reversed(rows))
+
+
+def msg_unread(user: str) -> dict:
+    rows = _run("""select from_email, count(*) as n from ep_messages where to_email = %s and not seen
+                   and ts > now() - interval '7 days' group by from_email""", (user,), fetch=True)
+    return {r["from_email"]: int(r["n"]) for r in rows}
+
+
+def msg_seen(user: str, frm: str) -> None:
+    _run("update ep_messages set seen = true where to_email = %s and from_email = %s and not seen", (user, frm))

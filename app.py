@@ -1248,6 +1248,8 @@ def race_view(lvl: str) -> None:
                 f'{compete.GOAL_KID} pts, adulto {compete.GOAL_ADULT} pts. ⭐ estrela = 10 · 💬 fala = 2 · 🎬 vídeo = 15 · '
                 'recomeça toda segunda.</div>', unsafe_allow_html=True)
     st.markdown(race_track_html(compete.board(only=mine)), unsafe_allow_html=True)
+    if kid:
+        kid_messages(mine)
 
 
 def pacer_box(key: str = "pass") -> None:
@@ -1277,6 +1279,79 @@ def pacer_box(key: str = "pass") -> None:
         st.rerun()
 
 
+KID_PHRASES = [   # recados entre crianças: só frases prontas em inglês (seguro e ensina)
+    ("Hi! 👋", "Oi!"), ("How are you? 🙂", "Como você está?"), ("I'm fine, thank you! 😄", "Estou bem, obrigado!"),
+    ("Let's race! 🚀", "Vamos correr!"), ("Good job! ⭐", "Mandou bem!"), ("You are fast! ⚡", "Você é rápido!"),
+    ("I passed you! 😎", "Passei você!"), ("I will catch you! 🏃", "Vou te alcançar!"),
+    ("Play the challenge! 🏆", "Jogue o desafio!"), ("New record! 🥇", "Novo recorde!"),
+    ("I finished a galaxy! 🌌", "Terminei uma galáxia!"), ("My new planet! 🪐", "Meu planeta novo!"),
+    ("I love English! 💙", "Eu amo inglês!"), ("Wow! 🤩", "Uau!"), ("High five! 🙌", "Toca aqui!"),
+    ("Thank you! 💙", "Obrigado!"), ("Good morning! ☀️", "Bom dia!"), ("Good night! 🌙", "Boa noite!"),
+    ("See you tomorrow! 👋", "Até amanhã!"), ("You are my friend! 🤝", "Você é meu amigo!"),
+]
+KID_PT = dict(KID_PHRASES)
+
+
+def is_kid_acct(e: str) -> bool:
+    """Conta de criança: cadastrada no nível Infantil ou conta de família (o perfil da criança fica nela)."""
+    if e in users.admin_emails():
+        return False
+    row = db.get_user(e) or {}
+    return row.get("level") == "crianca" or family.is_family(e)
+
+
+def kid_messages(friends: set) -> None:
+    """Recados em inglês entre crianças amigas. Nunca aparece para adulto; nunca inclui adulto."""
+    if not db.enabled() or not KIDS_PROFILE or not is_kid_acct(email):
+        return
+    db.msg_purge()
+    kids = sorted(e for e in friends if e != email and is_kid_acct(e))
+    unread = db.msg_unread(email)
+    n_new = sum(unread.get(k, 0) for k in kids)
+    st.markdown('<div style="font-size:1.3rem;font-weight:900;margin:18px 0 4px">💬 Recados em inglês'
+                + (f' <span style="background:#FF5A8A;border-radius:99px;padding:2px 10px;font-size:1rem">'
+                   f'{n_new} novo{"s" if n_new > 1 else ""}</span>' if n_new else "") + '</div>'
+                '<div style="color:#AFC0E8;font-size:.9rem">Mande recados em inglês para seus amigos da Corrida. '
+                'Eles somem sozinhos depois de 7 dias.</div>', unsafe_allow_html=True)
+    if not kids:
+        st.markdown('<div class="kp-card" style="text-align:center">Convide um amigo na Corrida para trocar recados! 🤝'
+                    '</div>', unsafe_allow_html=True)
+        return
+    astros = db.pref_all("astronauta")
+
+    def who(e: str) -> str:
+        name, avatar = compete.profile(e, astros)
+        return f"{avatar} {family.info(e).get('child') or name}" + (f"  🔴 {unread[e]}" if unread.get(e) else "")
+    to = st.selectbox("Para quem?", kids, format_func=who, key="msg_to")
+    thread = db.msg_thread(email, to)
+    if unread.get(to):
+        db.msg_seen(email, to)
+    if thread:
+        bubbles = []
+        for m in thread[-12:]:
+            mine = m["from_email"] == email
+            pt = KID_PT.get(m["text"], "")
+            bubbles.append(f'<div style="display:flex;justify-content:{"flex-end" if mine else "flex-start"};margin:6px 0">'
+                           f'<div style="max-width:80%;padding:8px 12px;border-radius:16px;'
+                           f'background:{"#5B4BFF" if mine else "rgba(255,255,255,.12)"};font-weight:800;font-size:1.1rem">'
+                           f'{html_escape(m["text"])}<div style="font-size:.8rem;font-weight:600;opacity:.75">'
+                           f'{html_escape(pt)}</div></div></div>')
+        st.markdown("".join(bubbles), unsafe_allow_html=True)
+        last_in = next((m for m in reversed(thread) if m["from_email"] != email), None)
+        if last_in:
+            words = re.sub(r"[^A-Za-z0-9' !?.,]", "", last_in["text"]).strip()   # sem emoji, para a voz
+            ui.speak_button(f"🔊 Ouvir: {last_in['text']}", words, key="msg_hear", src=_tts_src(words))
+    else:
+        st.caption("Nenhum recado ainda. Mande o primeiro! 👇")
+    st.markdown("**Escolha um recado para mandar:**")
+    cols = st.columns(2)
+    for j, (en, pt) in enumerate(KID_PHRASES):
+        if cols[j % 2].button(f"{en}\n\n{pt}", key=f"msg_p_{j}", width="stretch"):
+            db.msg_send(email, to, en)
+            st.toast(f"Recado enviado: {en}")
+            st.rerun()
+
+
 def friends_box() -> set:
     """Amigos da Corrida: convites pelo nome (sem mostrar e-mail), aceitar/recusar. Retorna eu + amigos."""
     fr = db.friends(email)
@@ -1300,7 +1375,8 @@ def friends_box() -> set:
             st.rerun()
     with st.popover(f"🤝 Amigos ({len(fr['ok'])})", width="stretch"):
         st.markdown("**Convide alguém para correr com você!** A pessoa precisa aceitar.")
-        options = [e for e in people if e not in fr["ok"] and e not in fr["out"]]
+        me_kid = is_kid_acct(email)   # criança só convida criança; adulto só convida adulto
+        options = [e for e in people if e not in fr["ok"] and e not in fr["out"] and is_kid_acct(e) == me_kid]
         if options:
             pick = st.selectbox("Quem?", options, format_func=who, key="fr_pick")
             if st.button("📨 Mandar convite", type="primary", width="stretch", key="fr_send"):
@@ -1458,6 +1534,12 @@ def kids_galaxy(lvl: str, done: dict) -> None:
         ss.kid_inside, ss.kid_lvl = int(pick), lvl
         st.rerun()
 
+    if KIDS_PROFILE and db.enabled():
+        n_msg = sum(db.msg_unread(email).values())
+        if n_msg:
+            st.markdown(f'<div class="kp-card" style="text-align:center;border-color:#FF5A8A">💌 Você tem '
+                        f'<b>{n_msg} recado{"s" if n_msg > 1 else ""} novo{"s" if n_msg > 1 else ""}</b> em inglês! '
+                        f'Veja na <b>Corrida</b>.</div>', unsafe_allow_html=True)
     if wk["on"]:
         won = goals.this_week(email)
         if won:

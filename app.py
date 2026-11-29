@@ -1350,12 +1350,36 @@ def messages_box(kids: list, key: str = "msg") -> None:
         return
     astros = db.pref_all("astronauta")
 
-    def who(e: str) -> str:
-        name, avatar = compete.profile(e, astros)
-        return f"{avatar} {family.info(e).get('child') or name}" + (f"  🔴 {unread[e]}" if unread.get(e) else "")
-    first_new = next((j for j, k in enumerate(kids) if unread.get(k)), 0)   # abre direto em quem mandou recado
-    to = (st.selectbox("Conversar com", kids, index=first_new, format_func=who, key=f"{key}_to")
-          if len(kids) > 1 else kids[0])
+    open_key = f"{key}_open"
+    if len(kids) == 1:                    # só uma conversa: abre direto
+        ss[open_key] = kids[0]
+    to = ss.get(open_key)
+    if to not in kids:
+        to = ss[open_key] = None
+    if to is None:                        # lista de conversas, estilo WhatsApp
+        last = db.msg_last(email)
+        from datetime import datetime as _dt, timedelta as _td, timezone as _tz
+        brt = _tz(_td(hours=-3))
+        rows = []
+        for k in kids:
+            name, av = compete.profile(k, astros)
+            lm = last.get(k)
+            when = ""
+            if lm:
+                t = lm["ts"].astimezone(brt)
+                when = t.strftime("%H:%M") if t.date() == _dt.now(brt).date() else t.strftime("%d/%m")
+            rows.append({"key": k, "name": family.info(k).get("child") or name, "avatar": av,
+                         "last": (("Você: " if lm["mine"] else "") + lm["text"]) if lm else "Toque para mandar um recado",
+                         "when": when, "unread": unread.get(k, 0),
+                         "_ts": lm["ts"].timestamp() if lm else 0})
+        rows.sort(key=lambda r: (-r["unread"], -r["_ts"]))
+        for r in rows:
+            r.pop("_ts")
+        pick = ui.inbox(rows, key=f"{key}_inbox")
+        if pick and pick in kids:
+            ss[open_key] = pick
+            st.rerun()
+        return
     thread = db.msg_thread(email, to)
     if unread.get(to):
         db.msg_seen(email, to)
@@ -1363,10 +1387,14 @@ def messages_box(kids: list, key: str = "msg") -> None:
              for m in thread[-20:]]
     to_name, to_av = compete.profile(to, astros)
     to_name = family.info(to).get("child") or to_name
-    sent = ui.msg_panel(items, KID_PHRASES, key=f"{key}_panel_{to}",
-                        who=to_name, avatar=to_av, sub="recados em inglês · somem em 7 dias",
-                        empty=f"Mande o primeiro recado para {to_name}! 👇",
-                        hint="👉 Deslize as frases e toque para mandar · toque num recado para ouvir")
+    sent, back = ui.msg_panel(items, KID_PHRASES, key=f"{key}_panel_{to}",
+                              who=to_name, avatar=to_av, sub="recados em inglês · somem em 7 dias",
+                              back=len(kids) > 1,
+                              empty=f"Mande o primeiro recado para {to_name}! 👇",
+                              hint="👉 Deslize as frases e toque para mandar · toque num recado para ouvir")
+    if back:
+        ss[open_key] = None
+        st.rerun()
     if sent is not None and 0 <= sent < len(KID_PHRASES):
         db.msg_send(email, to, KID_PHRASES[sent][0])
         st.rerun()

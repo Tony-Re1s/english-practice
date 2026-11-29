@@ -486,3 +486,13 @@ def msg_unread(user: str) -> dict:
 
 def msg_seen(user: str, frm: str) -> None:
     _run("update ep_messages set seen = true where to_email = %s and from_email = %s and not seen", (user, frm))
+
+
+def msg_last(user: str) -> dict:
+    """Último recado de cada conversa (para a lista, estilo WhatsApp): {outra pessoa: {text, ts, mine}}."""
+    rows = _run("""select distinct on (other) other, text, ts, mine from (
+                     select case when from_email = %s then to_email else from_email end as other, text, ts,
+                            from_email = %s as mine
+                     from ep_messages where (from_email = %s or to_email = %s) and ts > now() - interval '7 days') t
+                   order by other, ts desc""", (user, user, user, user), fetch=True)
+    return {r["other"]: r for r in rows}

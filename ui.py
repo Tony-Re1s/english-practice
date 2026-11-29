@@ -982,6 +982,8 @@ _MSG_CSS = """
   background:rgba(10,14,40,.72); border:2px solid rgba(126,232,255,.35); }
 .mp-hd { display:flex; align-items:center; gap:10px; padding:9px 12px; background:rgba(126,232,255,.12);
   border-bottom:1px solid rgba(255,255,255,.12); }
+.mp-back { border:none; background:transparent; color:#fff; font-size:24px; font-weight:900; cursor:pointer;
+  padding:0 4px 0 0; -webkit-tap-highlight-color:transparent; }
 .mp-hd .av { width:38px; height:38px; border-radius:50%; display:flex; align-items:center; justify-content:center;
   font-size:24px; background:rgba(255,255,255,.14); }
 .mp-hd b { display:block; font-size:16.5px; font-weight:900; }
@@ -1020,7 +1022,9 @@ export default function (component) {
   } catch (e) {} };
   if (data.who) {
     const hd = document.createElement('div'); hd.className = 'mp-hd';
-    hd.innerHTML = `<div class="av">${esc(data.avatar || '🧑‍🚀')}</div><div><b>${esc(data.who)}</b><small>${esc(data.sub || '')}</small></div>`;
+    hd.innerHTML = (data.back ? '<button class="mp-back" aria-label="Voltar">←</button>' : '')
+      + `<div class="av">${esc(data.avatar || '🧑‍🚀')}</div><div><b>${esc(data.who)}</b><small>${esc(data.sub || '')}</small></div>`;
+    const bk = hd.querySelector('.mp-back'); if (bk) bk.addEventListener('click', () => setTriggerValue('back', Date.now()));
     root.appendChild(hd);
   }
   const log = document.createElement('div'); log.className = 'mp-log';
@@ -1052,10 +1056,54 @@ _msgs = st.components.v2.component("english_msgs", css=_MSG_CSS, js=_MSG_JS)
 
 
 def msg_panel(thread: list[dict], phrases: list[tuple], key: str, empty: str = "", hint: str = "",
-              who: str = "", avatar: str = "", sub: str = ""):
-    """Conversa compacta (rolagem) + frases prontas em chips que deslizam. Retorna o índice da frase enviada."""
+              who: str = "", avatar: str = "", sub: str = "", back: bool = False):
+    """Conversa compacta (rolagem) + frases prontas em chips que deslizam.
+    Retorna (índice da frase enviada ou None, tocou em voltar?)."""
     res = _msgs(key=key, data={"thread": thread, "phrases": phrases, "empty": empty, "hint": hint,
-                               "who": who, "avatar": avatar, "sub": sub},
-                on_send_change=lambda: None)
+                               "who": who, "avatar": avatar, "sub": sub, "back": back},
+                on_send_change=lambda: None, on_back_change=lambda: None)
     v = getattr(res, "send", None)
-    return v.get("i") if isinstance(v, dict) else None
+    return (v.get("i") if isinstance(v, dict) else None), bool(getattr(res, "back", None))
+
+
+# --- Lista de conversas (estilo WhatsApp) -------------------------------------------------------
+_INBOX_CSS = """
+.ib { font-family:'Nunito',system-ui,sans-serif; color:#F2F5FF; border-radius:20px; overflow:hidden;
+  background:rgba(10,14,40,.72); border:2px solid rgba(126,232,255,.35); }
+.ib-r { display:flex; align-items:center; gap:12px; padding:11px 12px; cursor:pointer; border-bottom:1px solid rgba(255,255,255,.08);
+  -webkit-tap-highlight-color:transparent; transition:background .15s; }
+.ib-r:last-child { border-bottom:none; }
+.ib-r:active { background:rgba(126,232,255,.14); }
+.ib-av { flex:0 0 46px; height:46px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+  font-size:28px; background:rgba(255,255,255,.14); }
+.ib-m { flex:1; min-width:0; }
+.ib-m b { display:block; font-size:16.5px; font-weight:900; }
+.ib-m span { display:block; font-size:13.5px; opacity:.75; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.ib-r.new .ib-m span { opacity:1; font-weight:800; color:#FFE066; }
+.ib-x { display:flex; flex-direction:column; align-items:flex-end; gap:4px; font-size:11.5px; opacity:.85; }
+.ib-bd { min-width:24px; height:24px; padding:0 6px; border-radius:99px; background:#FF5A8A; color:#fff; font-weight:900;
+  font-size:12.5px; display:flex; align-items:center; justify-content:center; }
+"""
+_INBOX_JS = """
+export default function (component) {
+  const { data, parentElement, setTriggerValue } = component;
+  const old = parentElement.querySelector('.ib'); if (old) old.remove();
+  const esc = (s) => String(s || '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const root = document.createElement('div'); root.className = 'ib';
+  (data.rows || []).forEach((r) => {
+    const el = document.createElement('div'); el.className = 'ib-r' + (r.unread ? ' new' : '');
+    el.innerHTML = `<div class="ib-av">${esc(r.avatar)}</div><div class="ib-m"><b>${esc(r.name)}</b><span>${esc(r.last)}</span></div>`
+      + `<div class="ib-x"><span>${esc(r.when)}</span>${r.unread ? `<span class="ib-bd">🚀${r.unread}</span>` : ''}</div>`;
+    el.addEventListener('click', () => setTriggerValue('open', r.key));
+    root.appendChild(el);
+  });
+  parentElement.appendChild(root);
+}
+"""
+_inbox = st.components.v2.component("english_inbox", css=_INBOX_CSS, js=_INBOX_JS)
+
+
+def inbox(rows: list[dict], key: str):
+    """rows: [{'key','name','avatar','last','when','unread'}]. Retorna a chave da conversa tocada."""
+    res = _inbox(key=key, data={"rows": rows}, on_open_change=lambda: None)
+    return getattr(res, "open", None)

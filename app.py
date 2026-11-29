@@ -766,149 +766,325 @@ def notify_prize(kid_email: str, kid_name: str, prize: dict) -> None:
         print(f"[meta] aviso não enviado: {e}", flush=True)
 
 
-# --- Tela: usuários (administrador) ------------------------------------------------
+# --- Pessoas (admin) e painel da criança (admin e pais) ------------------------------------
+def acct_pref_for(who: str, key: str, default: int) -> int:
+    """Limite da própria conta; se não tiver, vale o padrão geral do admin."""
+    for w in (who, "__app__"):
+        v = db.get_pref(w, key)
+        if v not in (None, ""):
+            try:
+                return int(v)
+            except ValueError:
+                pass
+    return default
+
+
+def kid_summary(kid: str) -> dict:
+    kdone = db.exercises_done_map(kid, "crianca")
+    vp, _vd, vper = goals.videos_pending(kid)
+    wk_done, wk_goal = goals.progress(kid, "crianca")
+    return {"planets": len(kdone), "stars": sum(galaxy.stars_for(*v) for v in kdone.values()),
+            "last": max(kdone) if kdone else 0, "today": len(db.kid_today_nums(kid, "crianca")),
+            "week": wk_done, "goal": wk_goal, "goal_on": goals.cfg(kid)["on"], "won": bool(goals.this_week(kid)),
+            "vp": vp, "vper": vper, "minutes": report.kid_minutes_today(kid)}
+
+
+SECTIONS = {"progresso": ("📊", "Como está indo"), "metas": ("🎯", "Metas e prêmio"), "limites": ("⏳", "Limites"),
+            "corrida": ("🏁", "Corrida e recados"), "resumo": ("📨", "Resumo semanal"),
+            "conversas": ("💬", "Conversas"), "conta": ("⚙️", "Conta")}
+
+
+def kid_panel(kid: str, child: str, key: str, sections: list[str]) -> str:
+    """Painel da criança em blocos (o mesmo para o admin e para os pais). Retorna a seção aberta."""
+    cur = ss.get(f"{key}_sec") or sections[0]
+    if cur not in sections:
+        cur = sections[0]
+    pick = st.segmented_control("Seção", sections, default=cur, key=f"{key}_secpick", label_visibility="collapsed",
+                                format_func=lambda k: f"{SECTIONS[k][0]} {SECTIONS[k][1]}")
+    if pick and pick != cur:
+        ss[f"{key}_sec"] = cur = pick
+    st.markdown(f"#### {SECTIONS[cur][0]} {SECTIONS[cur][1]}")
+    if cur == "progresso":
+        s = kid_summary(kid)
+        en = bool(ss.get("_ui_en"))
+        tiles = [("🪐", "Planets" if en else "Planetas", f"{s['planets']}" + (f" <small>(+{s['today']} hoje)</small>"
+                                                                              if s["today"] else "")),
+                 ("⭐", "Stars" if en else "Estrelas", str(s["stars"])),
+                 ("⏱️", "Today" if en else "Hoje", f"{s['minutes']} min"),
+                 ("🎯", "Weekly goal" if en else "Meta da semana",
+                  "✅" if s["won"] else (f"{min(s['week'], s['goal'])}/{s['goal']}" if s["goal_on"] else "—")),
+                 ("🎬", "Cartoons" if en else "Desenhos",
+                  ("✅" if not s["vp"] else (f"{s['vp']} to go" if en else f"faltam {s['vp']}")) if s["vper"] else "—")]
+        st.markdown('<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:8px;'
+                    'margin:4px 0 10px">' + "".join(
+                        f'<div style="padding:8px 10px;border-radius:14px;background:rgba(255,255,255,.08);'
+                        f'border:1px solid rgba(255,255,255,.15)"><div style="font-size:.78rem;opacity:.75">{i} {t}</div>'
+                        f'<div style="font-size:1.25rem;font-weight:900">{v}</div></div>' for i, t, v in tiles)
+                    + '</div>', unsafe_allow_html=True)
+        if s["last"]:
+            nxt = s["last"] + 1
+            st.caption(f"Último planeta: **{space.stop(s['last'])['pt']}** ({space.stop(s['last'])['galaxy']}) · "
+                       f"próximo: **{space.stop(nxt)['pt']}**, tema _{topic_for('crianca', nxt)[0]}_. "
+                       f"As missões não acabam: depois dos {len(SYLLABUS['crianca'])} temas, voltam em revisão "
+                       "com frases novas.")
+        with st.expander("📄 Resumo dos últimos 7 dias"):
+            st.text(report.family_report(kid))
+        know, review = report.learned_words(kid)
+        st.markdown("**✅ Palavras que já acerta:** " + (", ".join(know) if know else "—"))
+        st.markdown("**🔁 Vale treinar junto:** " + (", ".join(review) if review else "nada! 🎉"))
+    elif cur == "metas":
+        goal_editor(kid, key=key, kid_name=child)
+    elif cur == "limites":
+        opts = {3: "3 por dia", 5: "5 por dia", 10: "1 galáxia (10)", 20: "2 galáxias (20)", 30: "3 galáxias (30)",
+                0: "Sem limite"}
+        lim = acct_pref_for(kid, "kid_limit", rewards.DAILY_LIMIT)
+        new = st.segmented_control("🪐 Planetas novos por dia", list(opts), format_func=lambda k: opts[k],
+                                   default=lim if lim in opts else 3, key=f"{key}_limit")
+        if new is not None and new != lim:
+            db.set_pref(kid, "kid_limit", str(new))
+            st.toast("Salvo ✅")
+        st.caption("Refazer planetas que já visitou e o ⚡ Desafio não contam.")
+        mopts = {0: "Sem limite", 15: "15 min", 30: "30 min", 45: "45 min", 60: "1 hora", 90: "1h30"}
+        mins = acct_pref_for(kid, "kid_minutes", 0)
+        new_m = st.segmented_control("⏳ Tempo de uso por dia", list(mopts), format_func=lambda k: mopts[k],
+                                     default=mins if mins in mopts else 0, key=f"{key}_minutes")
+        if new_m is not None and new_m != mins:
+            db.set_pref(kid, "kid_minutes", str(new_m))
+            st.toast("Salvo ✅")
+        st.caption(f"Hoje: {report.kid_minutes_today(kid)} min de uso. Quando o tempo acaba, o Bip se despede e o "
+                   "perfil infantil só volta no dia seguinte.")
+    elif cur == "corrida":
+        pace_on = kid in compete.pacers().get(email, set())
+        new_pace = st.toggle(f"🏁 Correr junto com {child} (meu perfil infantil, sempre um pouco atrás)",
+                             value=pace_on, key=f"{key}_pace",
+                             help="Vocês viram amigos na Corrida e podem trocar recados com frases prontas em inglês. "
+                                  "Seus pontos aparecem sempre pertinho, mas atrás, e o botão ⚡ Passar deixa você "
+                                  "na frente por um tempo.")
+        if new_pace != pace_on:
+            compete.set_pacer(email, kid, new_pace)
+            st.toast("Salvo ✅")
+            st.rerun()
+        if pace_on:
+            pacer_box(key)
+            st.caption("Os recados ficam no ☰ Menu → 💌 Recados.")
+    elif cur == "conversas":
+        sess = db.sessions_recent(kid)
+        if not sess:
+            st.caption("Nenhuma conversa ainda.")
+        else:
+            label = {x["id"]: f"{x['inicio']} · {x['conversa']} · {x['falas']} falas" for x in sess}
+            sid = st.selectbox("Abrir conversa", list(label), format_func=lambda i: label[i], key=f"{key}_sess")
+            for t in db.session_turns(sid):
+                (ui.ai_bubble if t["role"] == "assistant" else ui.user_bubble)(t["text"])
+    return cur
+
+
+def person_card_rows(rows: list[dict], kind: str) -> list[dict]:
+    astros = db.pref_all("astronauta")
+    out = []
+    for r in rows:
+        e = r["email"]
+        name = r.get("name") or compete.profile(e, astros)[0]
+        av = compete.profile(e, astros)[1] if kind != "adult" else "🧑"
+        if kind in ("kid", "family"):
+            fi = family.info(e) if kind == "family" else {}
+            name = fi.get("child") or name
+            s = kid_summary(e)
+            bits = [f"🪐 {s['planets']}", "🎬 em dia" if s["vper"] and not s["vp"] else
+                    (f"🎬 faltam {s['vp']}" if s["vper"] else ""),
+                    f"🎯 {min(s['week'], s['goal'])}/{s['goal']}" if s["goal_on"] else ""]
+            sub = " · ".join(b for b in bits if b)
+            if kind == "family":
+                sub = f"família de {fi.get('parent', '')} · " + sub
+        else:
+            sub = LEVELS.get(r.get("level") or "", {}).get("label", "nível livre")
+        if not r.get("active"):
+            sub = "⏸️ pausado · " + sub
+        out.append({"key": e, "name": name, "avatar": av, "last": sub, "when": "", "unread": 0})
+    return out
+
+
 def users_view() -> None:
-    ui.hero("👥 Usuários", "Libere pessoas, escolha o nível delas, o limite por dia e quais chaves de API usam.")
+    if not ss.get("u_open"):
+        ui.hero("👥 Usuários", "Toque numa pessoa para ver e ajustar tudo dela. Para alguém novo, use ➕ Cadastrar pessoa.")
     if not db.enabled():
-        st.info("Precisa do banco (DATABASE_URL) ligado para cadastrar usuários.", icon="🗄️")
+        st.info("Precisa do banco (DATABASE_URL) ligado para cadastrar pessoas.", icon="🗄️")
         return
-    import pandas as pd
+    rows = [r for r in db.list_users() if not r.get("is_admin")]
+    by = {r["email"]: r for r in rows}
+    sel = ss.get("u_open")
 
-    rows = db.list_users()
-    if rows:
-        view = [{
-            "e-mail": r["email"], "ativo": r["active"], "nível": LEVELS.get(r["level"] or "", {}).get("label", "livre"),
-            "travado": r["level_locked"], "falas/dia": str(r["daily_turns"]) if r["daily_turns"] is not None else "padrão",
-            "ao vivo": f"{r['live_daily_minutes'] or 10} min" if r["live_enabled"] else "não",
-            "chaves": ", ".join(f"{PROVIDER_LABEL[p].split(' ')[0]}: {users.POLICIES.get((r['key_policy'] or {}).get(p, 'owner'))}"
-                                for p in PROVIDERS),
-        } for r in rows if not r.get("is_admin")]
-        if view:
-            st.dataframe(pd.DataFrame(view), hide_index=True, width="stretch")
-    st.caption("Lembrete: se o login do Google estiver em modo de teste, adicione o e-mail também como "
-               "usuário de teste no Google Cloud (Google Auth Platform → Público-alvo).")
+    # --- página de uma pessoa ---
+    if sel and sel in by:
+        r = by[sel]
+        fam = family.is_family(sel)
+        kid = r.get("level") == "crianca" or fam
+        name = (family.info(sel).get("child") if fam else None) or r.get("name") or sel.split("@")[0]
+        if st.button("← Voltar para a lista", key="u_back"):
+            ss.u_open = None
+            st.rerun()
+        st.markdown(f'<div style="font-size:1.6rem;font-weight:900;margin:6px 0 0">{"🚀" if kid else "🧑"} '
+                    f'{html_escape(name)}</div><div style="font-size:.85rem;opacity:.7;margin-bottom:8px">'
+                    f'{html_escape(sel).replace("@", "&#64;")}{" · família" if fam else ""}'
+                    f'{"" if r.get("active") else " · ⏸️ pausado"}</div>', unsafe_allow_html=True)
+        if kid:
+            cur = kid_panel(sel, name, key=f"adm_{sel}",
+                            sections=["progresso", "metas", "limites", "corrida", "conversas", "conta"])
+            if cur == "conta":
+                person_account(r, kid=True, fam=fam)
+        else:
+            person_account(r, kid=False, fam=False)
+        return
+    if sel:
+        ss.u_open = None
 
-    # --- famílias (contas criadas pelos pais) ---
-    st.markdown("### 👨‍👩‍👧 Famílias")
-    smode = family.signup_mode()
-    nm = st.segmented_control("Quando um pai cria a conta da família:", ["approval", "open"], default=smode,
-                              format_func=lambda k: {"approval": "✋ Eu aprovo antes", "open": "✅ Entra direto"}[k],
-                              key="signup_mode")
-    if nm and nm != smode:
-        db.set_pref("__app__", "signup", nm)
-        st.toast("Salvo ✅")
+    # --- famílias esperando aprovação ---
     for pnd in family.pending():
         c1, c2 = st.columns([3, 1], vertical_alignment="center")
-        c1.markdown(f"⏳ **{pnd.get('parent', '')}** ({pnd['email']}) · criança: **{pnd.get('child', '')}** · "
-                    f"criada em {pnd.get('created', '')}")
-        if c2.button("✅ Aprovar", key=f"appr_{pnd['email']}", width="stretch"):
+        c1.markdown(f"⏳ **Família nova:** {pnd.get('parent', '')} ({pnd['email']}) · criança: **{pnd.get('child', '')}**")
+        if c2.button("✅ Aprovar", key=f"appr_{pnd['email']}", type="primary", width="stretch"):
             db.upsert_user(pnd["email"], active=True)
             st.rerun()
-    fams = [r["email"] for r in rows if family.is_family(r["email"])]
-    if fams:
-        fpick = st.selectbox("Família", fams, format_func=lambda e: f"{family.info(e).get('parent', '')} · "
-                             f"{family.info(e).get('child', '')} ({e})", key="fam_pick")
-        c1, c2 = st.columns(2)
-        if c1.button("🔑 Zerar PIN", key="fam_reset_pin", width="stretch"):
-            family.reset_pin(fpick)
-            st.success("PIN zerado: no próximo acesso à área dos pais, eles criam outro.")
-        c2.caption(f"Autorização: {db.get_pref(fpick, 'consent_parents') or 'não registrada'}")
-    else:
-        st.caption("Nenhuma família ainda. Quando um pai entrar com o Google pela primeira vez, ele cria a conta.")
-    st.divider()
 
-    existing = [r["email"] for r in rows if not r.get("is_admin")]
-    pick = st.selectbox("Editar", ["➕ Novo usuário"] + existing)
-    cur = next((r for r in rows if r["email"] == pick), {}) if pick != "➕ Novo usuário" else {}
-    with st.form("user_form", clear_on_submit=False):
-        em = st.text_input("E-mail Google", value=cur.get("email", ""), disabled=bool(cur))
-        name = st.text_input("Nome (opcional)", value=cur.get("name") or "")
-        active = st.toggle("Acesso liberado", value=cur.get("active", True))
-        level_opts = ["(livre)"] + list(LEVELS)
-        lv_cur = cur.get("level") or "(livre)"
-        lvl = st.selectbox("Nível", level_opts, index=level_opts.index(lv_cur) if lv_cur in level_opts else 0,
-                           format_func=lambda k: k if k == "(livre)" else LEVELS[k]["label"])
-        locked = st.checkbox("Travar o nível (a pessoa não pode trocar)", value=bool(cur.get("level_locked")))
-        turns = st.number_input("Limite de falas por dia (0 = sem limite)", min_value=0, max_value=1000,
-                                value=int(cur["daily_turns"]) if cur.get("daily_turns") is not None else 60)
-        live_on = st.toggle("Pode usar o modo ao vivo (Gemini grátis)", value=bool(cur.get("live_enabled")))
-        live_min = st.number_input("Minutos ao vivo por dia", min_value=1, max_value=60,
-                                   value=int(cur.get("live_daily_minutes") or 10))
-        consent = st.checkbox("👨‍👩‍👧 Os pais autorizaram (obrigatório para contas do nível Infantil)",
-                              value=bool(cur and db.get_pref(cur["email"], "consent_parents")))
-        st.markdown("**Chaves de API, serviço por serviço**")
-        policy = dict(cur.get("key_policy") or {})
-        enc = dict(cur.get("keys_enc") or {})
-        new_keys = {}
-        for p in PROVIDERS:
-            c1, c2 = st.columns([1.2, 2])
-            pol_opts = list(users.POLICIES)
-            policy[p] = c1.selectbox(PROVIDER_LABEL[p], pol_opts, index=pol_opts.index(policy.get(p, "owner")),
-                                     format_func=lambda k: users.POLICIES[k], key=f"pol_{p}_{pick}")
-            hint = users.mask(users.decrypt(enc[p])) if enc.get(p) else "nenhuma"
-            new_keys[p] = c2.text_input(f"Chave própria ({PROVIDER_LABEL[p]}) — atual: {hint}", type="password",
-                                        key=f"key_{p}_{pick}", help="Só é usada se escolher 'Chave própria'. "
-                                                             "Deixe em branco para manter a atual.")
-        saved = st.form_submit_button("💾 Salvar usuário", type="primary", width="stretch")
-    if saved:
-        target = (cur.get("email") or em or "").strip().lower()
-        if "@" not in target:
-            st.error("Informe um e-mail válido.")
-        else:
-            for p, k in new_keys.items():
-                if k.strip():
-                    enc[p] = users.encrypt(k.strip())
-            db.upsert_user(target, name=name or None, active=active, level=None if lvl == "(livre)" else lvl,
-                           level_locked=locked and lvl != "(livre)", daily_turns=None if turns == 0 else int(turns),
-                           live_enabled=live_on, live_daily_minutes=int(live_min), key_policy=policy, keys_enc=enc)
-            if consent and not db.get_pref(target, "consent_parents"):
-                db.set_pref(target, "consent_parents", f"pelo admin · {_now_tag()}")
-            elif not consent:
-                db.set_pref(target, "consent_parents", "")
-            st.success(f"Salvo: {target}")
-            st.rerun()
-    if cur and cur.get("level") == "crianca":
-        with st.expander(f"🪐 Progresso — {cur.get('name') or cur['email']}", expanded=True):
-            kdone = db.exercises_done_map(cur["email"], "crianca")
-            if kdone:
-                last = max(kdone)
-                nxt_n = last + 1
-                stars_k = sum(galaxy.stars_for(*v) for v in kdone.values())
-                today_k = db.kid_today_nums(cur["email"], "crianca")
-                lim_k = _acct_pref("kid_limit", rewards.DAILY_LIMIT)
-                st.markdown(f"- **{len(kdone)} planetas** concluídos · ⭐ {stars_k} estrelas\n"
-                            f"- Último: **{space.stop(last)['pt']}** ({space.stop(last)['galaxy']}) · "
-                            f"próximo: **{space.stop(nxt_n)['pt']}** — tema: _{topic_for('crianca', nxt_n)[0]}_\n"
-                            f"- Hoje: {len(today_k)} planeta(s) novo(s)"
-                            + (f" de {lim_k} por dia" if lim_k else " (sem limite por dia)") + "\n"
-                            f"- As missões são criadas na hora, sem fim: depois dos {len(SYLLABUS['crianca'])} temas, "
-                            "tudo volta em revisão com frases novas.")
-            else:
-                st.caption("Ainda não concluiu nenhum planeta.")
-        with st.expander(f"🎯 Meta da semana e prêmio — {cur.get('name') or cur['email']}", expanded=True):
-            goal_editor(cur["email"], key="adm_" + cur["email"], kid_name=cur.get("name") or "a criança")
-        kname = cur.get("name") or "a criança"
-        pace_on = cur["email"] in compete.pacers().get(email, set())
-        new_pace = st.toggle(f"🏁 Correr junto com {kname} na Corrida (meu perfil infantil, sempre um pouco atrás)",
-                             value=pace_on, key=f"pace_{cur['email']}",
-                             help="Vocês viram amigos na Corrida. Seus pontos contam só o que você faz no nível "
-                                  "Infantil e aparecem sempre pertinho, mas atrás, para estimular a criança.")
-        if new_pace != pace_on:
-            compete.set_pacer(email, cur["email"], new_pace)
-            st.toast("Salvo ✅")
-        if pace_on:
-            pacer_box("users")
-    if cur and st.button(f"🗑️ Remover {cur['email']}", width="stretch"):
-        db.delete_user(cur["email"])
+    # --- cadastro rápido ---
+    if ss.get("u_new"):
+        new_person_form()
+        return
+    if st.button("➕ Cadastrar pessoa", type="primary", width="stretch", key="u_new_btn"):
+        ss.u_new = True
         st.rerun()
 
-    st.divider()
-    my = db.get_user(email) or {}
-    mine = st.number_input("Meus minutos ao vivo por dia", min_value=1, max_value=60,
-                           value=int(my.get("live_daily_minutes") or prof.live_daily_minutes), key="my_live_min")
-    if st.button("Salvar meus minutos"):
-        db.upsert_user(email, is_admin=True, active=True, live_daily_minutes=int(mine))
-        st.success("Salvo.")
+    fams = [r for r in rows if family.is_family(r["email"])]
+    kids = [r for r in rows if r.get("level") == "crianca" and r not in fams]
+    adults = [r for r in rows if r not in fams and r not in kids]
+    for title, group, kind in (("🚀 Crianças", kids, "kid"), ("👨‍👩‍👧 Famílias", fams, "family"),
+                               ("🧑 Adultos", adults, "adult")):
+        if not group:
+            continue
+        st.markdown(f"#### {title}")
+        pick = ui.inbox(person_card_rows(group, kind), key=f"u_list_{kind}")
+        if pick:
+            ss.u_open = pick
+            st.rerun()
+
+    with st.expander("⚙️ Configurações gerais"):
+        smode = family.signup_mode()
+        nm = st.segmented_control("Quando um pai cria a conta da família:", ["approval", "open"], default=smode,
+                                  format_func=lambda k: {"approval": "✋ Eu aprovo antes", "open": "✅ Entra direto"}[k],
+                                  key="signup_mode")
+        if nm and nm != smode:
+            db.set_pref("__app__", "signup", nm)
+            st.toast("Salvo ✅")
+        my = db.get_user(email) or {}
+        mine = st.number_input("Meus minutos ao vivo por dia", min_value=1, max_value=60,
+                               value=int(my.get("live_daily_minutes") or prof.live_daily_minutes), key="my_live_min")
+        if st.button("Salvar meus minutos"):
+            db.upsert_user(email, is_admin=True, active=True, live_daily_minutes=int(mine))
+            st.success("Salvo.")
+        st.caption("Lembrete: com o login do Google em modo de teste, cada e-mail novo também precisa ser adicionado "
+                   "como usuário de teste no Google Cloud (Google Auth Platform → Público-alvo).")
+
+
+def new_person_form() -> None:
+    st.markdown("#### ➕ Cadastrar pessoa")
+    with st.form("u_new_form"):
+        name = st.text_input("Nome", placeholder="ex.: Matheus")
+        em = st.text_input("E-mail do Google", placeholder="nome@gmail.com")
+        kind = st.segmented_control("Quem é?", ["kid", "adult"], default="kid",
+                                    format_func=lambda k: {"kid": "🚀 Criança", "adult": "🧑 Adulto"}[k])
+        adult_lv = [k for k in LEVELS if not LEVELS[k].get("kids")]
+        lvl = st.selectbox("Nível (só para adulto)", ["(livre)"] + adult_lv,
+                           format_func=lambda k: "Livre — a pessoa escolhe" if k == "(livre)" else LEVELS[k]["label"])
+        consent = st.checkbox("👨‍👩‍👧 Os pais autorizaram (obrigatório para criança)")
+        c1, c2 = st.columns(2)
+        go = c1.form_submit_button("💾 Cadastrar", type="primary", width="stretch")
+        cancel = c2.form_submit_button("Cancelar", width="stretch")
+    if cancel:
+        ss.u_new = False
+        st.rerun()
+    if go:
+        target = (em or "").strip().lower()
+        if "@" not in target:
+            st.error("Informe um e-mail válido.")
+            return
+        if kind == "kid" and not consent:
+            st.error("Para criança, marque que os pais autorizaram.")
+            return
+        if kind == "kid":
+            db.upsert_user(target, name=name or None, active=True, level="crianca", level_locked=True, daily_turns=60,
+                           live_enabled=False, live_daily_minutes=10, key_policy={}, keys_enc={})
+            db.set_pref(target, "consent_parents", f"pelo admin · {datetime.now().strftime('%d/%m/%Y %H:%M')}")
+        else:
+            db.upsert_user(target, name=name or None, active=True, level=None if lvl == "(livre)" else lvl,
+                           level_locked=False, daily_turns=60, live_enabled=False, live_daily_minutes=10,
+                           key_policy={}, keys_enc={})
+        ss.u_new, ss.u_open = False, target
+        st.toast(f"Cadastrado: {name or target} ✅ Lembre de liberar o e-mail no Google (usuário de teste).")
+        st.rerun()
+
+
+def person_account(cur: dict, kid: bool, fam: bool) -> None:
+    """Conta da pessoa: o básico em cima; limites técnicos e chaves de API em 'opções avançadas'."""
+    target = cur["email"]
+    if kid and not fam:
+        st.markdown("#### ⚙️ Conta")
+    with st.form(f"acct_{target}"):
+        name = st.text_input("Nome", value=cur.get("name") or "")
+        active = st.toggle("Acesso liberado", value=bool(cur.get("active", True)))
+        if kid:
+            lvl, locked = "crianca", True
+            consent = st.checkbox("👨‍👩‍👧 Os pais autorizaram", value=bool(db.get_pref(target, "consent_parents")))
+        else:
+            level_opts = ["(livre)"] + [k for k in LEVELS if not LEVELS[k].get("kids")]
+            lv_cur = cur.get("level") or "(livre)"
+            lvl = st.selectbox("Nível", level_opts, index=level_opts.index(lv_cur) if lv_cur in level_opts else 0,
+                               format_func=lambda k: "Livre — a pessoa escolhe" if k == "(livre)" else LEVELS[k]["label"])
+            locked = st.checkbox("Travar o nível (a pessoa não pode trocar)", value=bool(cur.get("level_locked")))
+            consent = None
+        with st.expander("🔧 Opções avançadas (limites técnicos e chaves de API)"):
+            turns = st.number_input("Limite de falas por dia na conversa (0 = sem limite)", min_value=0,
+                                    max_value=1000,
+                                    value=int(cur["daily_turns"]) if cur.get("daily_turns") is not None else 60)
+            live_on = st.toggle("Pode usar o modo ao vivo (Gemini grátis)", value=bool(cur.get("live_enabled")))
+            live_min = st.number_input("Minutos ao vivo por dia", min_value=1, max_value=60,
+                                       value=int(cur.get("live_daily_minutes") or 10))
+            policy = dict(cur.get("key_policy") or {})
+            enc = dict(cur.get("keys_enc") or {})
+            new_keys = {}
+            for p in PROVIDERS:
+                c1, c2 = st.columns([1.2, 2])
+                pol_opts = list(users.POLICIES)
+                policy[p] = c1.selectbox(PROVIDER_LABEL[p], pol_opts, index=pol_opts.index(policy.get(p, "owner")),
+                                         format_func=lambda k: users.POLICIES[k], key=f"pol_{p}_{target}")
+                hint = users.mask(users.decrypt(enc[p])) if enc.get(p) else "nenhuma"
+                new_keys[p] = c2.text_input(f"Chave própria — atual: {hint}", type="password", key=f"key_{p}_{target}",
+                                            help="Só é usada se escolher 'Chave própria'. Em branco mantém a atual.")
+        saved = st.form_submit_button("💾 Salvar", type="primary", width="stretch")
+    if saved:
+        for p, k in new_keys.items():
+            if k.strip():
+                enc[p] = users.encrypt(k.strip())
+        db.upsert_user(target, name=name or None, active=active, level=None if lvl == "(livre)" else lvl,
+                       level_locked=locked and lvl != "(livre)", daily_turns=None if turns == 0 else int(turns),
+                       live_enabled=live_on, live_daily_minutes=int(live_min), key_policy=policy, keys_enc=enc)
+        if consent is not None:
+            if consent and not db.get_pref(target, "consent_parents"):
+                db.set_pref(target, "consent_parents", f"pelo admin · {datetime.now().strftime('%d/%m/%Y %H:%M')}")
+            elif not consent:
+                db.set_pref(target, "consent_parents", "")
+        st.toast("Salvo ✅")
+        st.rerun()
+    if fam:
+        st.caption(f"Autorização dos pais: {db.get_pref(target, 'consent_parents') or 'não registrada'}")
+        if st.button("🔑 Zerar o PIN dos pais", key=f"fam_reset_{target}", width="stretch"):
+            family.reset_pin(target)
+            st.success("PIN zerado: no próximo acesso à área dos pais, eles criam outro.")
+    with st.expander("🗑️ Remover esta pessoa"):
+        sure = st.checkbox(f"Quero remover {target} do app", key=f"rm_ok_{target}")
+        if st.button("Remover", disabled=not sure, key=f"rm_{target}"):
+            db.delete_user(target)
+            ss.u_open = None
+            st.rerun()
 
 
 # --- Tela: Pais (perfil protegido por PIN) -----------------------------------------------
@@ -958,37 +1134,8 @@ def parents_view() -> None:
     if not family.has_pin(email):
         st.warning("O PIN foi zerado pelo administrador. Crie um novo em 🔑 PIN, abaixo.", icon="🔑")
 
-    t1, t2, t6, t3, t4, t5 = st.tabs(["📊 Progresso", "⏳ Limites", "🎁 Meta e prêmio", "📨 Resumo",
-                                      "💬 Conversas", "🔒 Conta"])
-    with t6:
-        st.markdown(f"Combine com {child} uma meta de planetas por semana e um prêmio. Quando bater, "
-                    "aparece uma festa na tela e vocês recebem um aviso.")
-        goal_editor(email, key="fam", kid_name=child)
-    with t1:
-        txt = report.family_report(email)
-        st.text(txt)
-        know, review = report.learned_words(email)
-        st.markdown("**✅ Palavras que já acerta:** " + (", ".join(know) if know else "—"))
-        st.markdown("**🔁 Vale treinar junto:** " + (", ".join(review) if review else "nada! 🎉"))
-    with t2:
-        opts = {3: "3 por dia", 5: "5 por dia", 10: "1 galáxia (10)", 20: "2 galáxias (20)", 30: "3 galáxias (30)", 0: "Sem limite"}
-        cur = daily_limit()
-        new = st.segmented_control("🪐 Planetas novos por dia", list(opts), format_func=lambda k: opts[k],
-                                   default=cur if cur in opts else 3, key="fam_limit")
-        if new is not None and new != cur:
-            db.set_pref(email, "kid_limit", str(new))
-            st.toast("Salvo ✅")
-        st.caption("Refazer planetas que já visitou e o ⚡ Desafio não contam.")
-        mopts = {0: "Sem limite", 15: "15 min", 30: "30 min", 45: "45 min", 60: "1 hora"}
-        cur_m = kid_minutes_limit()
-        new_m = st.segmented_control("⏳ Tempo de uso por dia", list(mopts), format_func=lambda k: mopts[k],
-                                     default=cur_m if cur_m in mopts else 0, key="fam_minutes")
-        if new_m is not None and new_m != cur_m:
-            db.set_pref(email, "kid_minutes", str(new_m))
-            st.toast("Salvo ✅")
-        st.caption(f"Hoje: {report.kid_minutes_today(email)} min de uso. Quando o tempo acaba, o Bip se despede "
-                   "e o perfil da criança só volta no dia seguinte (a área dos pais continua aberta).")
-    with t3:
+    cur = kid_panel(email, child, key="fam", sections=["progresso", "metas", "limites", "resumo", "conversas", "conta"])
+    if cur == "resumo":
         cfg = notify.load_cfg(db.get_pref, email)
         labels = {"email": "📧 E-mail", "telegram": "✈️ Telegram"}
         chans = st.pills("Receber o resumo toda segunda por:", list(labels), format_func=lambda k: labels[k],
@@ -1029,16 +1176,7 @@ def parents_view() -> None:
             cfg.update(channels=list(chans or []), emails=mails)
             for line in notify.send_report(cfg, child, report.family_report(email)):
                 st.write(line)
-    with t4:
-        sess = db.sessions_recent(email)
-        if not sess:
-            st.caption("Nenhuma conversa ainda.")
-        else:
-            label = {x["id"]: f"{x['inicio']} · {x['conversa']} · {x['falas']} falas" for x in sess}
-            sid = st.selectbox("Abrir conversa", list(label), format_func=lambda i: label[i], key="fam_sess")
-            for t in db.session_turns(sid):
-                (ui.ai_bubble if t["role"] == "assistant" else ui.user_bubble)(t["text"])
-    with t5:
+    elif cur == "conta":
         st.markdown(f"**Conta:** {email} · criada em {f.get('created', '—')}")
         st.markdown(f"**Autorização dos pais:** registrada em {db.get_pref(email, 'consent_parents') or '—'}")
         with st.expander("📄 Como o app usa os dados"):

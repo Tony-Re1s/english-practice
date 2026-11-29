@@ -124,6 +124,7 @@ def board(only: set | None = None) -> list[dict]:
             on, base = _overtake(adult, "corrida", lead)
             v = paced(shown[adult], lead)
             if on:   # ultrapassagem do dia: fica parado um pouco à frente até a criança passar dele
+                base = min(base, lead)   # segurança: nunca dispara para longe
                 target = base + ahead_by(base, "corrida")
                 v = max(v, target if lead < target else min(target, lead - 1))
             shown[adult] = v
@@ -182,6 +183,7 @@ def challenge_board(only: set | None = None) -> list[dict]:
             cap = lead - max(3, round(lead * 0.06)) if lead else 0
             v = min(best.get(adult, 0), cap)
             if on:   # recorde do dia um pouco acima do dela, até ela bater
+                base = min(base, lead)
                 target = base + ahead_by(base, "desafio")
                 v = max(v, target if lead < target else min(target, lead - 1))
             best[adult] = v

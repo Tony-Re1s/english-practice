@@ -102,3 +102,21 @@ def videos_pending(email: str) -> tuple[int, int, int]:
     days = (datetime.now(BRT).date() - datetime.fromisoformat(c["since"]).date()).days + 1
     done = db.videos_done_since(email, c["since"])
     return max(0, days * c["per_day"] - done), done, c["per_day"]
+
+
+# --- Meta diária de fala: X falas na conversa com o Bip por dia (zera todo dia) ---
+def talk_cfg(email: str) -> int:
+    try:
+        return int(db.get_pref(email, "meta_falas") or 0)
+    except ValueError:
+        return 0
+
+
+def save_talk_cfg(email: str, per_day: int) -> None:
+    db.set_pref(email, "meta_falas", str(int(per_day)))
+
+
+def talk_today(email: str) -> tuple[int, int]:
+    """(falas de hoje, meta do dia)."""
+    goal = talk_cfg(email)
+    return (db.turns_today(email) if goal else 0), goal

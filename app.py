@@ -713,33 +713,68 @@ def settings_view() -> None:
 
 # --- Meta da semana + prêmio (editor usado pelo admin e pelos pais) ----------------------
 def goal_editor(kid_email: str, key: str, kid_name: str = "a criança") -> None:
+    """Metas da criança, tudo à vista e salvando na hora: planetas/semana, desenhos/dia, falas/dia e prêmio."""
+    en = bool(ss.get("_ui_en"))
+
+    def card(title: str, status: str) -> None:
+        st.markdown(f'<div style="margin:14px 0 2px;font-weight:900;font-size:1.05rem">{title}</div>'
+                    f'<div style="font-size:.85rem;opacity:.75;margin-bottom:4px">{status}</div>',
+                    unsafe_allow_html=True)
+
+    def seg(label: str, opts: dict, cur: int, k: str):
+        v = st.segmented_control(label, list(opts), format_func=lambda x: opts[x], default=cur if cur in opts else None,
+                                 key=f"{k}_{key}", label_visibility="collapsed")
+        return v if v is not None and v != cur else None
+
+    # 🪐 planetas por semana (a meta do prêmio)
     c = goals.cfg(kid_email)
     done, goal = goals.progress(kid_email, "crianca")
-    st.caption(f"Esta semana: **{min(done, goal)} de {goal}** planetas"
-               + (" · 🏆 meta batida!" if goals.this_week(kid_email) else "") + ". Recomeça toda segunda.")
-    with st.form(f"goal_{key}"):
-        on = st.toggle("🎯 Meta da semana ligada", value=c["on"])
-        g = st.number_input("Planetas por semana", min_value=1, max_value=21, value=int(c["goal"]),
-                            help="Conta cada planeta concluído na semana (refazer o mesmo planeta conta uma vez). "
-                                 "Com o limite de planetas novos por dia, 5 por semana é um bom começo.")
-        pz = st.text_input("🎁 Prêmio ao bater a meta", value="" if c["prize"] == goals.DEFAULT_PRIZE else c["prize"],
-                           placeholder="ex.: 🍦 Um sorvete · 🎮 30 min de videogame · 🎬 Cinema no domingo",
-                           help=f"{kid_name} vê o prêmio na tela da galáxia, para ficar com vontade de chegar lá.")
-        if st.form_submit_button("💾 Salvar meta", type="primary", width="stretch"):
-            goals.save_cfg(kid_email, int(g), pz or goals.DEFAULT_PRIZE, on)
-            st.toast("Meta salva ✅")
-            st.rerun()
-    vp, vd, vper = goals.videos_pending(kid_email)
-    vopts = {0: "Desligada", 1: "1 por dia", 2: "2 por dia", 3: "3 por dia"}
-    nv = st.segmented_control("🎬 Meta de desenhos em inglês", list(vopts), format_func=lambda k: vopts[k],
-                              default=vper if vper in vopts else 1, key=f"vmeta_{key}")
-    if nv is not None and nv != vper:
-        goals.save_video_cfg(kid_email, nv)
-        st.toast("Salvo ✅ (a conta recomeça hoje)")
+    cur = c["goal"] if c["on"] else 0
+    card("🪐 Planets per week" if en else "🪐 Planetas por semana",
+         ("off" if en else "desligada") if not c["on"] else
+         (f"This week: {min(done, goal)} of {goal}" if en else f"Esta semana: {min(done, goal)} de {goal}")
+         + (" · 🏆 ✅" if goals.this_week(kid_email) else "") + (" · resets on Monday" if en else " · recomeça toda segunda"))
+    v = seg("planetas", {0: "Off" if en else "Desligada", 3: "3", 5: "5", 7: "7", 10: "10", 15: "15", 20: "20"},
+            cur, "gp")
+    if v is not None:
+        goals.save_cfg(kid_email, v or c["goal"], c["prize"], bool(v))
         st.rerun()
-    if vper:
-        st.caption(f"Assistiu e respondeu {vd} desenho(s) desde que a meta começou · "
-                   + (f"**faltam {vp}** (vai acumulando até zerar)" if vp else "**em dia** ✅"))
+
+    # 🎬 desenhos por dia (acumula)
+    vp, vd, vper = goals.videos_pending(kid_email)
+    card("🎬 English cartoons per day" if en else "🎬 Desenhos em inglês por dia",
+         ("off" if en else "desligada") if not vper else
+         (f"{vd} watched since it started · " + (f"**{vp} to go** (adds up)" if vp else "up to date ✅") if en else
+          f"{vd} assistido(s) desde o começo · " + (f"faltam {vp} (vai acumulando)" if vp else "em dia ✅")))
+    v = seg("desenhos", {0: "Off" if en else "Desligada", 1: "1", 2: "2", 3: "3"}, vper, "gv")
+    if v is not None:
+        goals.save_video_cfg(kid_email, v)
+        st.rerun()
+
+    # 🗣️ falas com o Bip por dia (zera todo dia)
+    td, tg = goals.talk_today(kid_email)
+    card("🗣️ Talking with Bip per day" if en else "🗣️ Falas com o Bip por dia",
+         ("off" if en else "desligada") if not tg else
+         (f"Today: {min(td, tg)} of {tg} messages" if en else f"Hoje: {min(td, tg)} de {tg} falas")
+         + (" ✅" if tg and td >= tg else ""))
+    v = seg("falas", {0: "Off" if en else "Desligada", 5: "5", 10: "10", 20: "20", 30: "30"}, tg, "gt")
+    if v is not None:
+        goals.save_talk_cfg(kid_email, v)
+        st.rerun()
+
+    # 🎁 prêmio
+    card("🎁 Prize" if en else "🎁 Prêmio",
+         (f"{kid_name} sees it on the galaxy screen and wins it when the planets goal is reached" if en else
+          f"{kid_name} vê o prêmio na tela da galáxia e ganha ao bater a meta de planetas da semana"))
+    c1, c2 = st.columns([3, 1], vertical_alignment="bottom")
+    pz = c1.text_input("Prêmio", value="" if c["prize"] == goals.DEFAULT_PRIZE else c["prize"], key=f"gz_{key}",
+                       label_visibility="collapsed",
+                       placeholder="ex.: 🍦 Um sorvete · 🎮 30 min de videogame · 🎬 Cinema")
+    if c2.button("💾", key=f"gzs_{key}", width="stretch", help="Salvar o prêmio"):
+        goals.save_cfg(kid_email, c["goal"], pz or goals.DEFAULT_PRIZE, c["on"])
+        st.toast("Salvo ✅")
+        st.rerun()
+
     hist = goals.history(kid_email)
     if hist:
         st.markdown("**🏆 Prêmios conquistados**")
@@ -807,6 +842,7 @@ def kid_panel(kid: str, child: str, key: str, sections: list[str]) -> str:
     if cur == "progresso":
         s = kid_summary(kid)
         en = bool(ss.get("_ui_en"))
+        td, tg = goals.talk_today(kid)
         tiles = [("🪐", "Planets" if en else "Planetas", f"{s['planets']}" + (f" <small>(+{s['today']} hoje)</small>"
                                                                               if s["today"] else "")),
                  ("⭐", "Stars" if en else "Estrelas", str(s["stars"])),
@@ -814,7 +850,8 @@ def kid_panel(kid: str, child: str, key: str, sections: list[str]) -> str:
                  ("🎯", "Weekly goal" if en else "Meta da semana",
                   "✅" if s["won"] else (f"{min(s['week'], s['goal'])}/{s['goal']}" if s["goal_on"] else "—")),
                  ("🎬", "Cartoons" if en else "Desenhos",
-                  ("✅" if not s["vp"] else (f"{s['vp']} to go" if en else f"faltam {s['vp']}")) if s["vper"] else "—")]
+                  ("✅" if not s["vp"] else (f"{s['vp']} to go" if en else f"faltam {s['vp']}")) if s["vper"] else "—"),
+                 ("🗣️", "Talk today" if en else "Falas hoje", (f"{td}/{tg}" + (" ✅" if td >= tg else "")) if tg else "—")]
         st.markdown('<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:8px;'
                     'margin:4px 0 10px">' + "".join(
                         f'<div style="padding:8px 10px;border-radius:14px;background:rgba(255,255,255,.08);'
@@ -1764,6 +1801,9 @@ def kids_galaxy(lvl: str, done: dict) -> None:
     vp, _vd, vper = goals.videos_pending(email) if db.enabled() and not prof.is_admin else (0, 0, 0)
     if vper:   # meta de desenhos (independe da meta da semana)
         hud.append({"t": f"🎬 {vp}" if vp else "🎬 ✓", "ok": not vp})
+    td, tg = goals.talk_today(email) if db.enabled() and not prof.is_admin else (0, 0)
+    if tg:     # meta de fala do dia
+        hud.append({"t": f"🗣️ {min(td, tg)}/{tg}", "ok": td >= tg})
     if KIDS_PROFILE and kid_minutes_limit():
         hud.append({"t": f"⏳ {max(0, kid_minutes_limit() - report.kid_minutes_today(email))} min"})
     in_gal = sum(1 for n in range(first, last + 1) if n in done)
@@ -1795,6 +1835,14 @@ def kids_galaxy(lvl: str, done: dict) -> None:
                     f'para zerar.</span></div></div>', unsafe_allow_html=True)
         if st.button("🎬 Assistir agora", type="primary", width="stretch", key="go_videos"):
             ss.kid_tab = "desenhos"
+            st.rerun()
+    if tg and td < tg:
+        st.markdown(f'<div class="kp-card" style="display:flex;align-items:center;gap:12px;border-color:#7EF0B5">'
+                    f'<div style="font-size:2.2rem">🗣️</div><div><b style="font-size:1.1rem">Converse com o Bip!</b><br>'
+                    f'<span style="color:#AFC0E8">Hoje: {td} de {tg} falas em inglês. Faltam {tg - td}.</span></div></div>',
+                    unsafe_allow_html=True)
+        if st.button("🤖 Conversar agora", type="primary", width="stretch", key="go_talk"):
+            ss.view, ss.kid_inside = "inicio", None
             st.rerun()
     if KIDS_PROFILE and db.enabled():
         n_msg = sum(db.msg_unread(email).values())

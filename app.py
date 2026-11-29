@@ -15,7 +15,7 @@ from config import (DEFAULT_LEVEL, LEVELS, LIVE_MAX_SESSION_MIN, LIVE_MODEL, LIV
                     MAX_HISTORY_TURNS, PROVIDER_LABEL, PROVIDERS)
 from prompts import (FREE_TALK_OPEN, FREE_TALK_ROLE, LIVE_SYSTEM, SCENARIOS, START_MESSAGE, TOPIC_ROLE,
                      TUTOR_SYSTEM)
-from services import album, compete, family, galaxy, i18n, nav, notify, pronounce, report, rewards, space, db, learn, live, llm, users, voice
+from services import album, compete, family, galaxy, goals, i18n, nav, notify, pronounce, report, rewards, space, db, learn, live, llm, users, voice
 from syllabus import topic_for
 from services.voice_chat import voice_chat
 
@@ -639,6 +639,50 @@ def settings_view() -> None:
         st.button("Sair da conta", on_click=st.logout, width="stretch")
 
 
+# --- Meta da semana + prêmio (editor usado pelo admin e pelos pais) ----------------------
+def goal_editor(kid_email: str, key: str, kid_name: str = "a criança") -> None:
+    c = goals.cfg(kid_email)
+    done, goal = goals.progress(kid_email, "crianca")
+    st.caption(f"Esta semana: **{min(done, goal)} de {goal}** planetas"
+               + (" · 🏆 meta batida!" if goals.this_week(kid_email) else "") + ". Recomeça toda segunda.")
+    with st.form(f"goal_{key}"):
+        on = st.toggle("🎯 Meta da semana ligada", value=c["on"])
+        g = st.number_input("Planetas por semana", min_value=1, max_value=21, value=int(c["goal"]),
+                            help="Conta cada planeta concluído na semana (refazer o mesmo planeta conta uma vez). "
+                                 "Com o limite de planetas novos por dia, 5 por semana é um bom começo.")
+        pz = st.text_input("🎁 Prêmio ao bater a meta", value="" if c["prize"] == goals.DEFAULT_PRIZE else c["prize"],
+                           placeholder="ex.: 🍦 Um sorvete · 🎮 30 min de videogame · 🎬 Cinema no domingo",
+                           help=f"{kid_name} vê o prêmio na tela da galáxia, para ficar com vontade de chegar lá.")
+        if st.form_submit_button("💾 Salvar meta", type="primary", width="stretch"):
+            goals.save_cfg(kid_email, int(g), pz or goals.DEFAULT_PRIZE, on)
+            st.toast("Meta salva ✅")
+            st.rerun()
+    hist = goals.history(kid_email)
+    if hist:
+        st.markdown("**🏆 Prêmios conquistados**")
+        for p in hist[:8]:
+            c1, c2 = st.columns([3, 1.3], vertical_alignment="center")
+            c1.markdown(f"{p.get('prize', '')} · semana {p.get('week', '')[-3:]} ({p.get('at', '')})")
+            if p.get("delivered"):
+                c2.markdown("✅ Entregue")
+            elif c2.button("Marcar entregue", key=f"gdl_{key}_{p.get('week')}", width="stretch"):
+                goals.mark_delivered(kid_email, p["week"])
+                st.rerun()
+
+
+def notify_prize(kid_email: str, kid_name: str, prize: dict) -> None:
+    """Avisa o adulto que a criança bateu a meta (família: pelos canais do resumo; senão: admins por e-mail)."""
+    text = (f"🏆 {kid_name} bateu a meta da semana no English Practice: {prize['goal']} planetas!\n"
+            f"Prêmio prometido: {prize['prize']}\n\nQuando entregar, marque como entregue no app.")
+    try:
+        if FAMILY:
+            notify.send_report(notify.load_cfg(db.get_pref, kid_email), kid_name, text)
+        elif notify.email_ready() and users.admin_emails():
+            notify.email_send(users.admin_emails(), f"🏆 {kid_name} bateu a meta da semana!", text)
+    except Exception as e:
+        print(f"[meta] aviso não enviado: {e}", flush=True)
+
+
 # --- Tela: usuários (administrador) ------------------------------------------------
 def users_view() -> None:
     ui.hero("👥 Usuários", "Libere pessoas, escolha o nível delas, o limite por dia e quais chaves de API usam.")
@@ -740,6 +784,18 @@ def users_view() -> None:
                 db.set_pref(target, "consent_parents", "")
             st.success(f"Salvo: {target}")
             st.rerun()
+    if cur and cur.get("level") == "crianca":
+        with st.expander(f"🎯 Meta da semana e prêmio — {cur.get('name') or cur['email']}", expanded=True):
+            goal_editor(cur["email"], key="adm_" + cur["email"], kid_name=cur.get("name") or "a criança")
+        kname = cur.get("name") or "a criança"
+        pace_on = cur["email"] in compete.pacers().get(email, set())
+        new_pace = st.toggle(f"🏁 Correr junto com {kname} na Corrida (meu perfil infantil, sempre um pouco atrás)",
+                             value=pace_on, key=f"pace_{cur['email']}",
+                             help="Vocês viram amigos na Corrida. Seus pontos contam só o que você faz no nível "
+                                  "Infantil e aparecem sempre pertinho, mas atrás, para estimular a criança.")
+        if new_pace != pace_on:
+            compete.set_pacer(email, cur["email"], new_pace)
+            st.toast("Salvo ✅")
     if cur and st.button(f"🗑️ Remover {cur['email']}", width="stretch"):
         db.delete_user(cur["email"])
         st.rerun()
@@ -800,7 +856,12 @@ def parents_view() -> None:
     if not family.has_pin(email):
         st.warning("O PIN foi zerado pelo administrador. Crie um novo em 🔑 PIN, abaixo.", icon="🔑")
 
-    t1, t2, t3, t4, t5 = st.tabs(["📊 Progresso", "⏳ Limites", "📨 Resumo", "💬 Conversas", "🔒 Conta"])
+    t1, t2, t6, t3, t4, t5 = st.tabs(["📊 Progresso", "⏳ Limites", "🎁 Meta e prêmio", "📨 Resumo",
+                                      "💬 Conversas", "🔒 Conta"])
+    with t6:
+        st.markdown(f"Combine com {child} uma meta de planetas por semana e um prêmio. Quando bater, "
+                    "aparece uma festa na tela e vocês recebem um aviso.")
+        goal_editor(email, key="fam", kid_name=child)
     with t1:
         txt = report.family_report(email)
         st.text(txt)
@@ -1296,6 +1357,15 @@ def kids_galaxy(lvl: str, done: dict) -> None:
         say, sub = "This galaxy is still far away! 🔭", f"Esta galáxia ainda está longe! Primeiro explore {space.stop(nxt)['pt']}."
     goal_ok = len(today_nums) >= rewards.DAILY_GOAL
     hud = [{"t": f"🔥 {streak}"}, {"t": "🎯 ✓" if goal_ok else "🎯 0/1", "ok": goal_ok}, {"t": f"💰 {wallet}"}]
+    wk = goals.cfg(email) if db.enabled() and not prof.is_admin else {"on": False}   # adulto/parceiro: sem meta
+    wk_done = wk_goal = 0
+    if wk["on"]:
+        new_prize = goals.check_unlock(email, lvl)
+        wk_done, wk_goal = goals.progress(email, lvl)
+        hud.append({"t": f"🎁 {min(wk_done, wk_goal)}/{wk_goal}", "ok": wk_done >= wk_goal})
+        if new_prize:
+            ss.prize_party = new_prize
+            notify_prize(email, name, new_prize)
     if KIDS_PROFILE and kid_minutes_limit():
         hud.append({"t": f"⏳ {max(0, kid_minutes_limit() - report.kid_minutes_today(email))} min"})
     in_gal = sum(1 for n in range(first, last + 1) if n in done)
@@ -1307,12 +1377,42 @@ def kids_galaxy(lvl: str, done: dict) -> None:
         it = ss.pop("shop_party")
         galaxy.mascot(f"Wow! I love it! {it['emoji']}", f"Uau! Eu amei! Obrigado pelo {it['name']}, {name}!",
                       party=True, big=True, confetti=True, hat=hat, key=f"shop_party_{it['id']}")
+    if ss.get("prize_party"):   # acabou de bater a meta da semana: festa grande com o prêmio
+        pz = ss.pop("prize_party")
+        galaxy.mascot("You did it! 🏆", f"Você bateu a meta da semana, {name}! Ganhou: {pz['prize']}",
+                      party=True, big=True, confetti=True, hat=hat, medal="🎁", medal_text=pz["prize"],
+                      key=f"prize_party_{pz['week']}")
     pick = galaxy.galaxy_map(planets, say, sub, name=f"{kids_avatar()} {name}", ship=ship_eq, total_stars=stars,
                              foot=foot, galaxy="", where="", key=f"gx_{b}", hat=hat, hud=hud,
                              progress=in_gal / 10, progress_text=prog_text)
     if pick:
         ss.kid_inside, ss.kid_lvl = int(pick), lvl
         st.rerun()
+
+    if wk["on"]:
+        won = goals.this_week(email)
+        if won:
+            msg = ("✅ Prêmio entregue! Semana que vem tem mais." if won.get("delivered") else
+                   "Mostre esta tela para um adulto para ganhar o seu prêmio! 🥳")
+            st.markdown(f'<div class="kp-card" style="text-align:center;border-color:#FFD34D;'
+                        f'background:linear-gradient(135deg,rgba(255,200,60,.28),rgba(255,120,200,.18))">'
+                        f'<div style="font-size:2.6rem">🏆</div>'
+                        f'<div style="font-size:1.25rem;font-weight:900;color:#FFE066">Meta da semana completa!</div>'
+                        f'<div style="font-size:1.3rem;font-weight:800;margin:6px 0">{html_escape(won["prize"])}</div>'
+                        f'<div style="color:#EAF2FF">{msg}</div></div>', unsafe_allow_html=True)
+        else:
+            falta = max(0, wk_goal - wk_done)
+            pct = round(100 * min(wk_done, wk_goal) / max(1, wk_goal))
+            st.markdown(f'<div class="kp-card" style="border-color:#FFD34D">'
+                        f'<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">'
+                        f'<div style="font-weight:900;font-size:1.1rem">🎯 Meta da semana</div>'
+                        f'<div style="font-weight:900;color:#FFE066">{min(wk_done, wk_goal)} de {wk_goal} 🪐</div></div>'
+                        f'<div style="height:16px;border-radius:10px;background:rgba(255,255,255,.12);margin:8px 0;overflow:hidden">'
+                        f'<div style="width:{pct}%;height:100%;border-radius:10px;'
+                        f'background:linear-gradient(90deg,#FFD34D,#FF8AD8)"></div></div>'
+                        f'<div>🎁 Prêmio: <b>{html_escape(wk["prize"])}</b></div>'
+                        f'<div style="color:#AFC0E8;font-size:.95rem">Faltam {falta} planeta{"s" if falta != 1 else ""} '
+                        f'para ganhar!</div></div>', unsafe_allow_html=True)
 
     with st.popover("🛍️ Loja do Bip", width="stretch"):
         st.markdown(f"**Você tem {wallet} ⭐** · troque suas estrelas por coisas para o Bip!")

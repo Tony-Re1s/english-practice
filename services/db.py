@@ -435,6 +435,14 @@ def kid_today_nums(user_email: str, level: str) -> set:
     return {r["num"] for r in rows}
 
 
+def kid_week_nums(user_email: str, level: str) -> set:
+    """Planetas concluídos nesta semana (de segunda, horário de Brasília). Refazer o mesmo planeta conta uma vez."""
+    wk = "date_trunc('week', now() at time zone 'America/Sao_Paulo') at time zone 'America/Sao_Paulo'"
+    rows = _run(f"""select distinct num from ep_exercise_done where user_email = %s and level = %s
+                    and ts >= {wk}""", (user_email, level), fetch=True)
+    return {r["num"] for r in rows}
+
+
 def week_report(user_email: str) -> dict:
     """Resumo dos últimos 7 dias para a família."""
     ex = _run("""select level, num, max(score) as score, max(total) as total, max(ts) as ts from ep_exercise_done

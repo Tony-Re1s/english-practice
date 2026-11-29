@@ -309,7 +309,13 @@ hr {{ border-color:{t['edge']} !important; }}
 /* celular e tablet */
 @media (max-width: 640px) {{ .block-container {{ padding:1rem .85rem 1.6rem !important; border-radius:20px; margin-top:6px; }}
   .hero h1 {{ font-size:1.8rem !important; }} }}
-@media (min-width: 641px) and (max-width: 1024px) {{ .block-container {{ max-width: 720px; }} }}
+@media (min-width: 641px) and (max-width: 1024px) {{ .block-container {{ max-width: 820px; }} }}
+/* computador: usa a tela larga (antes ficava tudo numa coluna estreita no meio) */
+@media (min-width: 1025px) {{
+  .block-container {{ max-width: min(1180px, 92vw) !important; padding-left:2.6rem !important; padding-right:2.6rem !important; }}
+  .bubble {{ max-width: 68%; }}
+  .hero h1 {{ font-size:2.6rem !important; }}
+}}
 </style>"""
 
 
@@ -575,6 +581,7 @@ def scene_cards(items: list[dict], selected: str, key: str):
 # --- Cartões ilustrados do modo infantil (menu das abas e escolha de galáxia) ----------------
 _TILES_CSS = """
 .kt { display:grid; grid-template-columns:repeat(var(--n,3), 1fr); gap:clamp(6px, 2vw, 14px); font-family:'Nunito',system-ui,sans-serif; }
+@media (min-width: 1025px) { .kt { grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); } }
 .kt-c { position:relative; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; cursor:pointer;
   height:clamp(92px, 26vw, 150px); padding:6px 4px 8px; border-radius:20px; border:2px solid #5FE3FF;
   background:radial-gradient(120% 90% at 50% 20%, #2B3C8F 0%, #151E52 70%); box-shadow:0 5px 0 #0A0F2E, 0 10px 20px rgba(0,0,0,.35);
@@ -1001,6 +1008,14 @@ _MSG_CSS = """
 .mp-bar { display:flex; gap:8px; overflow-x:auto; padding:9px 10px 11px; border-top:1px solid rgba(255,255,255,.12);
   background:rgba(255,255,255,.04); scrollbar-width:none; -webkit-overflow-scrolling:touch; }
 .mp-bar::-webkit-scrollbar { display:none; }
+.mp-bar.drag { cursor:grabbing; user-select:none; }
+@media (min-width: 900px) {
+  .mp { max-width:820px; margin:0 auto; }
+  .mp-bar { flex-wrap:wrap; overflow-x:visible; max-height:260px; overflow-y:auto; }
+  .mp-log { max-height:clamp(240px, 46vh, 460px); }
+  .mp-b { max-width:62%; }
+}
+@media (hover:hover) { .mp-c:hover { background:rgba(126,232,255,.28); } .mp-b:hover { filter:brightness(1.15); } }
 .mp-c { flex:0 0 auto; padding:7px 12px; border-radius:99px; border:2px solid #7EE8FF; background:rgba(126,232,255,.12);
   color:#fff; font:800 15px 'Nunito',system-ui,sans-serif; cursor:pointer; white-space:nowrap; text-align:center;
   -webkit-tap-highlight-color:transparent; transition:transform .08s; }
@@ -1046,7 +1061,17 @@ export default function (component) {
     bar.appendChild(c);
   });
   root.appendChild(bar);
+  // mouse: roda do mouse desliza para o lado e dá para arrastar (no celular continua o dedo)
+  bar.addEventListener('wheel', (e) => { if (bar.scrollWidth > bar.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+    bar.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
+  let down = false, sx = 0, sl = 0, moved = false;
+  bar.addEventListener('mousedown', (e) => { down = true; moved = false; sx = e.pageX; sl = bar.scrollLeft; });
+  window.addEventListener('mouseup', () => { down = false; bar.classList.remove('drag'); });
+  bar.addEventListener('mousemove', (e) => { if (!down) return; const dx = e.pageX - sx;
+    if (Math.abs(dx) > 5) { moved = true; bar.classList.add('drag'); bar.scrollLeft = sl - dx; } });
+  bar.addEventListener('click', (e) => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true);
   const hint = document.createElement('div'); hint.className = 'mp-hint'; hint.textContent = data.hint || '';
+  if (window.matchMedia('(min-width: 900px)').matches && data.hint_wide) hint.textContent = data.hint_wide;
   root.appendChild(hint);
   parentElement.appendChild(root);
   requestAnimationFrame(() => { log.scrollTop = log.scrollHeight; });
@@ -1060,6 +1085,7 @@ def msg_panel(thread: list[dict], phrases: list[tuple], key: str, empty: str = "
     """Conversa compacta (rolagem) + frases prontas em chips que deslizam.
     Retorna (índice da frase enviada ou None, tocou em voltar?)."""
     res = _msgs(key=key, data={"thread": thread, "phrases": phrases, "empty": empty, "hint": hint,
+                               "hint_wide": "👉 Clique numa frase para mandar · clique num recado para ouvir",
                                "who": who, "avatar": avatar, "sub": sub, "back": back},
                 on_send_change=lambda: None, on_back_change=lambda: None)
     v = getattr(res, "send", None)
@@ -1073,6 +1099,8 @@ _INBOX_CSS = """
 .ib-r { display:flex; align-items:center; gap:12px; padding:11px 12px; cursor:pointer; border-bottom:1px solid rgba(255,255,255,.08);
   -webkit-tap-highlight-color:transparent; transition:background .15s; }
 .ib-r:last-child { border-bottom:none; }
+@media (min-width: 900px) { .ib { max-width:820px; margin:0 auto; } }
+@media (hover:hover) { .ib-r:hover { background:rgba(126,232,255,.10); } }
 .ib-r:active { background:rgba(126,232,255,.14); }
 .ib-av { flex:0 0 46px; height:46px; border-radius:50%; display:flex; align-items:center; justify-content:center;
   font-size:28px; background:rgba(255,255,255,.14); }

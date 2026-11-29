@@ -82,6 +82,7 @@ CSS = """
 @keyframes gx-fall { to { transform: translateY(240px) rotate(200deg); opacity:0 } }
 @media (prefers-reduced-motion: reduce) { .gx-bot, .gx-ship, .gx-p.cur, .gx-party i, .gx-p.sun, .gx-hat { animation:none } }
 @media (min-width: 700px) { .gx-map { max-width:560px; margin:0 auto; } }
+@media (min-width: 1025px) { .gx-map { max-width:780px; } .gx-p { width:84px; height:84px; } .gx-p.boss { width:104px; height:104px; } }
 """
 
 JS = r"""

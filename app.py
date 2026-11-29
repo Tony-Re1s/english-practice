@@ -1092,28 +1092,42 @@ def pregen_missions(lvl: str, nums: list[int]) -> None:
 
 
 def race_track_html(rows: list[dict]) -> str:
-    """Corrida: cada um num trilho até a própria linha de chegada (meta da semana)."""
+    """Corrida: barras cheias, proporcionais a quem está na frente (cada um medido pela própria meta).
+    A bandeira 🏁 marca a linha de chegada de cada um; quem passa dela continua andando."""
     if not rows:
         return '<div class="kp-card" style="text-align:center">Ninguém correu ainda esta semana. Seja o primeiro! 🚀</div>'
     medals = ["🥇", "🥈", "🥉"]
+    fills = ["linear-gradient(90deg,#FFB020,#FFE066)", "linear-gradient(90deg,#3AA8FF,#7EE8FF)",
+             "linear-gradient(90deg,#B05BFF,#FF8AD8)"]
+    scale = max([1.0] + [r["points"] / max(1, r["goal"]) for r in rows[:8]])   # o líder enche a barra
     out = []
     for i, r in enumerate(rows[:8]):
         me = r["email"] == email
-        pos = min(92, max(0, r["pct"] * 0.92))
-        done = r["pct"] >= 100
+        ratio = r["points"] / max(1, r["goal"])
+        width = max(4.0, min(100.0, 100 * ratio / scale)) if r["points"] else 0
+        flag = 100 / scale                       # onde fica a linha de chegada desta pessoa
+        done = ratio >= 1
+        status = f"{r['points']} pts · meta ✅" if done else f"{r['points']} de {r['goal']} pts"
+        fill = fills[0] if me else fills[1 + (i % 2)]
         out.append(f'<div style="margin:10px 0;padding:8px 10px 10px;border-radius:16px;'
                    f'background:{"rgba(255,224,102,.16)" if me else "rgba(255,255,255,.06)"};'
                    f'border:2px solid {"#FFE066" if me else "rgba(126,232,255,.25)"}">'
-                   f'<div style="display:flex;justify-content:space-between;font-weight:900">'
+                   f'<div style="display:flex;justify-content:space-between;align-items:center;font-weight:900">'
                    f'<span>{medals[i] if i < 3 else i + 1} {html_escape(r["name"])}{" (você)" if me else ""}'
                    f' <small style="font-weight:700;color:#AFC0E8">{"criança" if r["kid"] else "adulto"}</small></span>'
-                   f'<span>{r["pct"]}%</span></div>'
-                   f'<div style="position:relative;height:40px;margin-top:4px;border-radius:99px;'
-                   f'background:repeating-linear-gradient(90deg,rgba(255,255,255,.08) 0 12px,rgba(255,255,255,.02) 12px 24px)">'
-                   f'<div style="position:absolute;right:6px;top:6px;font-size:24px">🏁</div>'
-                   f'<div style="position:absolute;left:{pos}%;top:2px;font-size:30px;transition:left 1s">'
-                   f'{"🏆" if done else r["avatar"]}</div></div>'
-                   f'<div style="font-size:12px;color:#AFC0E8;margin-top:2px">{r["points"]} de {r["goal"]} pts</div></div>')
+                   f'<span style="white-space:nowrap">{r["points"]} pts</span></div>'
+                   f'<div style="position:relative;height:34px;margin-top:6px;border-radius:99px;overflow:visible;'
+                   f'background:rgba(255,255,255,.10);box-shadow:inset 0 2px 4px rgba(0,0,0,.4)">'
+                   f'<div style="position:absolute;left:0;top:0;bottom:0;width:{width:.1f}%;border-radius:99px;'
+                   f'background:{fill};box-shadow:0 0 12px rgba(255,224,102,{".55" if me else ".25"});'
+                   f'transition:width 1s"></div>'
+                   + (f'<div style="position:absolute;left:calc({flag:.1f}% - 12px);top:-6px;font-size:20px;'
+                      f'filter:drop-shadow(0 2px 2px rgba(0,0,0,.6))">🏁</div>' if flag < 99.5 else
+                      '<div style="position:absolute;right:4px;top:4px;font-size:20px">🏁</div>')
+                   + f'<div style="position:absolute;left:calc({max(width, 9):.1f}% - 30px);top:-2px;font-size:30px;'
+                   f'transition:left 1s;filter:drop-shadow(0 2px 3px rgba(0,0,0,.6))">'
+                   f'{"🏆" if i == 0 and done else r["avatar"]}</div></div>'
+                   f'<div style="font-size:12px;color:#AFC0E8;margin-top:4px">{status}</div></div>')
     return "".join(out)
 
 

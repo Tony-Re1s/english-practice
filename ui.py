@@ -974,3 +974,75 @@ def login_screen(title: str, subtitle: str, restricted: bool = False) -> None:
 </style>
 <div class="lg"><img src="app/static/logo-192.png" alt="">
   <h1>{title}</h1><div class="sub">Speak. Learn. Grow.</div><p>{subtitle}</p>{feats}</div>""", unsafe_allow_html=True)
+
+
+# --- Recados (modo infantil): conversa compacta + frases prontas em chips que deslizam --------
+_MSG_CSS = """
+.mp { font-family:'Nunito',system-ui,sans-serif; color:#F2F5FF; border-radius:20px; overflow:hidden;
+  background:rgba(10,14,40,.72); border:2px solid rgba(126,232,255,.35); }
+.mp-log { max-height:clamp(180px, 38vh, 300px); overflow-y:auto; padding:10px 10px 4px; scroll-behavior:smooth; }
+.mp-row { display:flex; margin:5px 0; }
+.mp-row.me { justify-content:flex-end; }
+.mp-b { max-width:78%; padding:7px 11px; border-radius:16px; font-weight:800; font-size:16px; line-height:1.25;
+  background:rgba(255,255,255,.13); cursor:pointer; -webkit-tap-highlight-color:transparent; }
+.mp-row.me .mp-b { background:#5B4BFF; border-bottom-right-radius:4px; }
+.mp-row:not(.me) .mp-b { border-bottom-left-radius:4px; }
+.mp-b small { display:block; font-size:11.5px; font-weight:600; opacity:.72; }
+.mp-b.say { outline:2px solid #FFE066; }
+.mp-empty { text-align:center; opacity:.75; padding:22px 8px; font-weight:700; }
+.mp-bar { display:flex; gap:8px; overflow-x:auto; padding:9px 10px 11px; border-top:1px solid rgba(255,255,255,.12);
+  background:rgba(255,255,255,.04); scrollbar-width:none; -webkit-overflow-scrolling:touch; }
+.mp-bar::-webkit-scrollbar { display:none; }
+.mp-c { flex:0 0 auto; padding:7px 12px; border-radius:99px; border:2px solid #7EE8FF; background:rgba(126,232,255,.12);
+  color:#fff; font:800 15px 'Nunito',system-ui,sans-serif; cursor:pointer; white-space:nowrap; text-align:center;
+  -webkit-tap-highlight-color:transparent; transition:transform .08s; }
+.mp-c small { display:block; font-size:10.5px; font-weight:600; opacity:.75; }
+.mp-c:active { transform:scale(.94); }
+.mp-c.sent { background:#5FD38A; border-color:#5FD38A; }
+.mp-hint { font-size:11.5px; opacity:.65; padding:0 12px 8px; }
+"""
+_MSG_JS = """
+export default function (component) {
+  const { data, parentElement, setTriggerValue } = component;
+  const old = parentElement.querySelector('.mp'); if (old) old.remove();
+  const root = document.createElement('div'); root.className = 'mp';
+  const esc = (s) => String(s || '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const say = (t) => { try { const ss = window.speechSynthesis; if (!ss) return;
+    const u = new SpeechSynthesisUtterance(t.replace(/[^A-Za-z0-9' !?.,]/g, '').trim()); u.lang = 'en-US'; u.rate = .8;
+    const vs = ss.getVoices(); const v = vs.find(v => /en-US/.test(v.lang) && /(Samantha|Ava|Aria|Jenny|Google US)/.test(v.name)) || vs.find(v => /^en/.test(v.lang));
+    if (v) u.voice = v; ss.resume(); if (ss.speaking || ss.pending) { ss.cancel(); setTimeout(() => ss.speak(u), 120); } else ss.speak(u);
+  } catch (e) {} };
+  const log = document.createElement('div'); log.className = 'mp-log';
+  const items = data.thread || [];
+  if (!items.length) log.innerHTML = `<div class="mp-empty">${esc(data.empty || 'Say hi! 👋')}</div>`;
+  items.forEach((m) => {
+    const row = document.createElement('div'); row.className = 'mp-row' + (m.mine ? ' me' : '');
+    const b = document.createElement('div'); b.className = 'mp-b';
+    b.innerHTML = esc(m.text) + (m.pt ? `<small>${esc(m.pt)}</small>` : '');
+    b.addEventListener('click', () => { say(m.text); b.classList.add('say'); setTimeout(() => b.classList.remove('say'), 1200); });
+    row.appendChild(b); log.appendChild(row);
+  });
+  root.appendChild(log);
+  const bar = document.createElement('div'); bar.className = 'mp-bar';
+  (data.phrases || []).forEach((p, i) => {
+    const c = document.createElement('button'); c.className = 'mp-c';
+    c.innerHTML = esc(p[0]) + `<small>${esc(p[1])}</small>`;
+    c.addEventListener('click', () => { c.classList.add('sent'); say(p[0]); setTriggerValue('send', {i, t: Date.now()}); });
+    bar.appendChild(c);
+  });
+  root.appendChild(bar);
+  const hint = document.createElement('div'); hint.className = 'mp-hint'; hint.textContent = data.hint || '';
+  root.appendChild(hint);
+  parentElement.appendChild(root);
+  requestAnimationFrame(() => { log.scrollTop = log.scrollHeight; });
+}
+"""
+_msgs = st.components.v2.component("english_msgs", css=_MSG_CSS, js=_MSG_JS)
+
+
+def msg_panel(thread: list[dict], phrases: list[tuple], key: str, empty: str = "", hint: str = ""):
+    """Conversa compacta (rolagem) + frases prontas em chips que deslizam. Retorna o índice da frase enviada."""
+    res = _msgs(key=key, data={"thread": thread, "phrases": phrases, "empty": empty, "hint": hint},
+                on_send_change=lambda: None)
+    v = getattr(res, "send", None)
+    return v.get("i") if isinstance(v, dict) else None

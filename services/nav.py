@@ -16,6 +16,11 @@ CSS = """
 .nv-b .t { font-size:11px; font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
 .nv-b.on { background:linear-gradient(135deg, var(--acc2), var(--acc)); color:var(--ink); border-color:transparent; }
 .nv-b.menu { flex:0 0 52px; }
+.nv-b, .nv-item { position:relative; }
+.nv-bd { position:absolute; top:-7px; right:2px; min-width:22px; height:22px; padding:0 5px; border-radius:99px;
+  background:#FF5A8A; color:#fff; font-size:12px; font-weight:900; display:flex; align-items:center; justify-content:center;
+  gap:1px; box-shadow:0 2px 8px rgba(255,90,138,.6); animation:nvbd 1.1s ease-in-out infinite; }
+@keyframes nvbd { 0%,100% { transform:translateY(0) } 50% { transform:translateY(-3px) } }
 @media (min-width: 700px) { .nv-b { flex-direction:row; justify-content:center; gap:8px; padding:9px 6px; }
   .nv-b .t { font-size:14px; } .nv-b.menu { flex:0 0 58px; } .nv-b.menu .t { display:none; } }
 .nv-fab { position:fixed; top:12px; left:12px; z-index:1000; width:46px; height:46px; border-radius:14px; border:1px solid var(--edge);
@@ -47,16 +52,20 @@ export default function (component) {
   let html = '';
   if (data.bar) {
     html += '<div class="nv-bar"><button class="nv-b menu" data-menu="1" aria-label="Menu"><span class="i">☰</span><span class="t">Menu</span></button>';
-    items.forEach(it => { html += `<button class="nv-b ${it.key === data.current ? 'on' : ''}" data-k="${it.key}" aria-label="${it.label}">
-      <span class="i">${it.icon}</span><span class="t">${it.label}</span></button>`; });
+    const hidden = items.filter(it => it.menu_only && it.badge);   // aviso de item que só existe no menu
+    if (hidden.length) html = html.replace('<span class="t">Menu</span></button>', `<span class="t">Menu</span><span class="nv-bd">${hidden[0].badge}</span></button>`);
+    items.filter(it => !it.menu_only).forEach(it => { html += `<button class="nv-b ${it.key === data.current ? 'on' : ''}" data-k="${it.key}" aria-label="${it.label}">
+      <span class="i">${it.icon}</span><span class="t">${it.label}</span>${it.badge ? `<span class="nv-bd">${it.badge}</span>` : ''}</button>`; });
     html += '</div>';
   } else {
     html += '<button class="nv-fab" data-menu="1" aria-label="Menu">☰</button>';
   }
   html += '<div class="nv-shade"></div><nav class="nv-drawer"><h4>' + (data.title || 'Menu') + '</h4>';
   items.forEach(it => { html += `<button class="nv-item ${it.key === data.current ? 'on' : ''}" data-k="${it.key}">
-    <span class="i">${it.icon}</span><span>${it.label}</span></button>`; });
+    <span class="i">${it.icon}</span><span>${it.label}</span>${it.badge ? ` <span>${it.badge}</span>` : ''}</button>`; });
   html += '</nav>';
+  const anyBadge = items.some(it => it.badge);
+  if (!data.bar && anyBadge) html = html.replace('class="nv-fab" data-menu="1" aria-label="Menu">☰', 'class="nv-fab" data-menu="1" aria-label="Menu">☰<span class="nv-bd">🚀</span>');
   nv.innerHTML = html;
   nv.querySelectorAll('[data-menu]').forEach(b => b.addEventListener('click', () => nv.classList.add('open')));
   nv.querySelector('.nv-shade').addEventListener('click', () => nv.classList.remove('open'));

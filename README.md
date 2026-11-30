@@ -2,8 +2,8 @@
 
 **Parceira de conversação em inglês com IA — voz nos dois sentidos, correção a cada fala, trilhas de gramática e vídeos, e um modo infantil em forma de viagem pelo espaço.**
 
-🔗 **App:** [tony-english-practice.streamlit.app](https://tony-english-practice.streamlit.app) (acesso por convite, login com Google)
-👤 **Autor:** José Anthony Reis Lopes (Tony), analista de Tesouraria e Data Analytics, construindo com Python, dados e IA
+- 🔗 **App:** [tony-english-practice.streamlit.app](https://tony-english-practice.streamlit.app) (acesso por convite, login com Google)
+- 👤 **Autor:** José Anthony Reis Lopes (Tony), analista de Tesouraria e Data Analytics, construindo com Python, dados e IA
 
 ---
 
@@ -13,7 +13,7 @@ Sou aluno de inglês nível B1. As aulas cobrem bem a gramática, mas faltava o 
 
 ## Destaques
 
-| | |
+| Recurso | O que faz |
 |---|---|
 | 🎧 **Conversa por voz mãos-livres** | Toque uma vez no microfone: o app percebe quando você termina de falar, responde em voz e volta a ouvir. |
 | ✏️ **Correção natural** | Quando você erra, a parceira confirma "*Do you mean…?*" e segue a conversa. Uma caixa ao lado explica em português. |

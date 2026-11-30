@@ -1,70 +1,125 @@
 # 🗣️ English Practice
 
-Parceira de conversação em inglês (nível B1) com voz, correções curtas a cada fala e resumo no fim da sessão.
+**Parceira de conversação em inglês com IA — voz nos dois sentidos, correção a cada fala, trilhas de gramática e vídeos, e um modo infantil em forma de viagem pelo espaço.**
 
-## O que tem
-- **5 níveis**: 🧒 Criança (7-8 anos), 🍼 Iniciante (A1), 🌱 Básico (A2), 🌿 Intermediário (B1), 🌳 Avançado (B2+).
-- **Correção falada**: quando você erra, ela confirma o que você quis dizer ("Do you mean: …?") e segue a conversa.
-- **3 modos**: 🎧 mãos livres, 👆 apertar para falar e ⚡ ao vivo (Gemini Live grátis, com limite de minutos por dia; nunca usa a OpenAI).
-- **👥 Usuários** (admin): liberar e-mails, travar o nível, limite de falas por dia, minutos ao vivo e, serviço por serviço, usar a chave do dono, uma chave própria (criptografada) ou desligar.
-- **📚 Aprender** (separado da conversa):
-  - **Gramática por nível**: trilha numerada seguindo a progressão do Quadro Europeu (A1→B2); cada exercício é criado pelo Claude na primeira vez e fica salvo, então o nº 5 é sempre o mesmo para o mesmo nível. Correção automática e registro do que cada pessoa concluiu.
-  - **Vídeos** (ouvir e interpretar): o admin cola links públicos do YouTube por nível; o Gemini assiste cada vídeo uma única vez (plano grátis) e o resumo fica salvo; o Claude faz perguntas novas a cada vez, corrige e dá para conversar sobre o vídeo.
-  - **Tradutor** EN↔PT por texto ou voz, com exemplos e pronúncia.
-- **Cara de app**: navegação no rodapé, logo e ícone para a tela de início do iPhone/Mac.
-- **5 cenários**: Dia a dia, Trabalho, Intercâmbio/viagem, 🧠 Assuntos (mercado financeiro, câmbio, tesouraria, tecnologia...) e Conversa livre.
-- **📊 Uso e histórico**: cada IA usada (conversa, ouvir, falar), falhas e trocas de serviço, custo estimado, alerta se a OpenAI foi usada, e todas as conversas antigas com correções e resumo (precisa `DATABASE_URL`).
-- **Encerrar**: botão ou diga *"let's stop here"* — desliga o microfone e mostra o resumo.
-- **Conversa contínua (mãos livres)**: toque no microfone uma vez; ele para sozinho quando você termina de falar, toca a resposta e volta a ouvir. Toque de novo para pausar. Também há o modo **Apertar para falar**.
-- **Voz nos dois sentidos** com botão **🐢 Ouvir devagar**.
-- **Voz com reserva**: ouvir usa Groq → Gemini → OpenAI; falar usa Edge (grátis) → Gemini → OpenAI → gTTS. Só cai no pago se o grátis falhar.
-- **Treino de escuta**: desligue "Mostrar texto das respostas" e o texto só aparece se você abrir.
-- **✏️ Dica a cada fala**: versão mais natural da sua frase + explicação curta em português.
-- **🆘 Ideias de resposta**: duas frases simples para quando travar.
-- **🏁 Resumo**: erros recorrentes, frases para levar, vocabulário novo e foco da próxima sessão. Download em `.md`.
+🔗 **App:** [tony-english-practice.streamlit.app](https://tony-english-practice.streamlit.app) (acesso por convite, login com Google)
+👤 **Autor:** José Anthony Reis Lopes (Tony), analista de Tesouraria e Data Analytics, construindo com Python, dados e IA
 
-## Estrutura
+---
+
+## Por que este projeto existe
+
+Sou aluno de inglês nível B1. As aulas cobrem bem a gramática, mas faltava o que mais pesa no dia a dia: **montar frases na hora e entender o inglês falado**. Testei aplicativos prontos e nenhum tinha o formato que eu queria. Então construí o meu, sob medida para essas duas dificuldades — e depois abri para a família, com um modo próprio para crianças.
+
+## Destaques
+
+| | |
+|---|---|
+| 🎧 **Conversa por voz mãos-livres** | Toque uma vez no microfone: o app percebe quando você termina de falar, responde em voz e volta a ouvir. |
+| ✏️ **Correção natural** | Quando você erra, a parceira confirma "*Do you mean…?*" e segue a conversa. Uma caixa ao lado explica em português. |
+| 🏁 **Resumo da sessão** | Erros recorrentes, frases para levar, vocabulário novo e foco da próxima vez (em PDF). |
+| 💸 **Custo quase zero** | Voz em serviços gratuitos primeiro; o pago só entra se o grátis falhar — e o painel mostra quando isso aconteceu. |
+| 🚀 **Modo infantil** | Cada exercício é um planeta real, com missões no formato Cambridge Starters, robô Bip, estrelas, álbum e corrida. |
+| 👨‍👩‍👧 **Conta da família** | O responsável cria a conta, define PIN, limites e metas, e recebe o resumo da semana por Telegram ou e-mail. |
+
+## O que o app faz
+
+### Perfil adulto (tema Londres)
+- **Falar** — 5 cenários (Dia a dia, Trabalho, Intercâmbio/viagem, Assuntos e Conversa livre) com 23 situações ilustradas, incluindo mercado financeiro, câmbio, tesouraria e dados, tecnologia e IA.
+- **3 modos de conversa** — mãos-livres, apertar para falar e **ao vivo** (chamada em tempo real pelo Gemini Live, no plano grátis, com limite diário de minutos).
+- **5 níveis** — Infantil, Iniciante (A1), Básico (A2), Intermediário (B1) e Avançado (B2+). O nível muda vocabulário, tamanho das respostas, rigor das correções e ritmo da voz.
+- **Aprender**
+  - *Gramática por nível*: trilha numerada pela progressão do Quadro Europeu (CEFR). Cada exercício é criado pela IA uma vez e fica salvo, então o nº 5 é o mesmo para todos do mesmo nível.
+  - *Vídeos*: playlists públicas do YouTube importadas por nível; a IA assiste uma vez, guarda o resumo e faz perguntas novas a cada sessão.
+  - *Tradutor* EN↔PT por texto ou voz, e *Revisar frase* com selo de naturalidade, gramática, versão literal, alternativas e **teste de pronúncia** palavra a palavra.
+  - *Corrida e Desafio Relâmpago* com amigos.
+- **Interface em inglês** (opcional) para imersão.
+
+### Perfil infantil (tema Espaço)
+- **Galáxias com planetas reais** — Sistema Solar, exoplanetas da Via Láctea (Proxima b, TRAPPIST-1e, Kepler-452b…) e Andrômeda. Tocar no planeta dá um mergulho com zoom e abre a trilha de paradas.
+- **Missões no formato Cambridge Young Learners (Starters)** — ouça e escolha, olhe e leia, complete a frase, escreva a palavra. Instruções em português no começo e em inglês aos poucos.
+- **Robô Bip** — conversa por voz em fases, traduz e fala ao toque.
+- **Motivação** — estrelas, sequência de dias, Loja do Bip, álbum de figurinhas, metas da semana com prêmio, Corrida Espacial e recados em inglês com frases prontas (só entre crianças amigas).
+- **Segurança** — limites de tempo e de galáxias por dia, regras de conteúdo em todas as conversas, área dos pais protegida por PIN e nenhuma conversa livre entre adultos e crianças.
+
+### Administração
+- Liberar pessoas e famílias, travar nível, limites diários e minutos ao vivo.
+- Para cada pessoa e cada serviço: usar a chave do dono, uma chave própria (guardada criptografada) ou desligar.
+- **📊 Uso e histórico**: qual IA foi usada em cada etapa, falhas e trocas de serviço, custo estimado e alerta se o serviço pago entrou.
+
+## Arquitetura
+
+```mermaid
+flowchart LR
+    U[📱 Navegador<br/>iPhone · Mac · tablet] -->|login Google| S[Streamlit Cloud<br/>app.py]
+    S --> C[Claude<br/>conversa, correção, resumo, exercícios]
+    S --> STT[Ouvir<br/>Groq → Gemini → OpenAI]
+    S --> TTS[Falar<br/>Edge → Gemini → OpenAI → gTTS]
+    S --> L[Gemini Live<br/>modo ao vivo]
+    S --> DB[(Neon Postgres<br/>uso, sessões, progresso)]
+    GH[GitHub Actions] -->|a cada 6 h| S
+    GH -->|toda segunda| N[Resumo semanal<br/>Telegram · e-mail]
+    N --> DB
 ```
-app.py               # fluxo do app
-ui.py                # visual: cores, balões de conversa
-services/voice_chat.py  # microfone mãos-livres (componente no navegador)
-config.py            # modelos, voz, velocidade, nível — mude aqui
-prompts.py           # cenários, situações e prompts do tutor
-services/llm.py      # Claude (conversa, correções, resumo)
-services/db.py       # registro de uso, sessões e falas (Postgres/Neon)
-services/voice.py    # voz com fallback: grátis primeiro, OpenAI por último
+
+| Camada | Tecnologia |
+|---|---|
+| Interface | Streamlit (Python) + componentes próprios em JavaScript (microfone contínuo em WAV 16 kHz, navegação, galáxia) |
+| Conversa e correções | Claude Haiku 5.5 (rápido e barato) · Resumo: Claude Sonnet 5.5 |
+| Ouvir (fala → texto) | Groq Whisper → Gemini → OpenAI, nessa ordem |
+| Falar (texto → voz) | Edge TTS (grátis) → Gemini TTS → OpenAI TTS → gTTS |
+| Tempo real | Gemini Live, com token temporário gerado no servidor (a chave nunca vai ao navegador) |
+| Dados | Neon Postgres — tabelas criadas pelo próprio app |
+| Login | Google OpenID Connect nativo do Streamlit + lista de acesso |
+| Automação | GitHub Actions: mantém o app acordado e envia o resumo semanal |
+
+Mais detalhes em [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md).
+
+## Custos
+
+Por estimativa, cada fala da parceira custa cerca de **US$ 0,0002** no Claude Haiku (valor conferido no registro de uso); uma sessão de 30 minutos com resumo fica perto de **US$ 0,02**. A voz sai de graça enquanto os serviços gratuitos responderem. O serviço pago de voz tem crédito pré-pago, sem recarga automática, e o modo ao vivo nunca usa o serviço pago.
+
+## Segurança e privacidade
+- Nenhuma chave no código: tudo fica nos *Secrets* do Streamlit e do GitHub.
+- Repositório público só com código; o acesso ao app exige login e convite.
+- Chaves próprias de usuários são guardadas criptografadas.
+- Conta infantil só com autorização do responsável, que vê quais dados vão para quais serviços e pode apagar as conversas.
+
+## Estrutura do repositório
+
+```
+app.py                  fluxo principal e telas
+ui.py                   visual: temas Londres, Espaço e clássico
+config.py               modelos, vozes, níveis e limites — ajuste aqui
+prompts.py              cenários, situações e prompts da parceira
+syllabus.py             programa de gramática por nível (CEFR / Cambridge)
+services/
+  llm.py                Claude (conversa, correções, resumo)
+  voice.py              voz com reserva (grátis primeiro)
+  voice_chat.py         microfone mãos-livres no navegador
+  live.py               modo ao vivo (Gemini Live)
+  learn.py              tradutor, exercícios e perguntas de vídeo
+  pronounce.py          teste de pronúncia
+  db.py                 banco (uso, sessões, falas, progresso)
+  users.py · family.py  acesso, limites, chaves e conta da família
+  galaxy.py · space.py  mapa e catálogo do modo infantil
+  rewards.py · album.py · goals.py · compete.py   estrelas, álbum, metas e corrida
+  report.py · notify.py resumo semanal e envio (Telegram / e-mail)
+  nav.py · i18n.py      menu e interface em inglês
+scripts/                tarefas do GitHub Actions
+static/                 logo, ícones e ilustrações (WebP)
+docs/                   arquitetura, configuração e histórico
 ```
 
-## Chaves de API
-| Chave | Para quê | Obrigatória? |
-|---|---|---|
-| `ANTHROPIC_API_KEY` | Conversa e correções (console.anthropic.com) | Sim |
-| `GROQ_API_KEY` | Ouvir sua fala, grátis (console.groq.com) | Não |
-| `GEMINI_API_KEY` | Ouvir e falar, 2ª opção (aistudio.google.com) | Não |
-| `OPENAI_API_KEY` | Ouvir e falar, reserva paga (platform.openai.com) | Não |
-| `DATABASE_URL` | Registro de uso e histórico (Neon, grátis) | Recomendado |
-| `[auth]` + `ALLOWED_EMAILS` | Login com Google; os e-mails da lista são administradores. Outras pessoas entram se forem liberadas em 👥 Usuários | Recomendado |
+## Rodar ou publicar
+O passo a passo (Streamlit Cloud, chaves, login Google, Telegram e e-mail) está em [`docs/CONFIGURACAO.md`](docs/CONFIGURACAO.md).
 
-As duas APIs cobram por uso. Configure um limite de gasto mensal em cada painel.
+## Histórico
+Linha do tempo das versões em [`docs/HISTORICO.md`](docs/HISTORICO.md).
 
-## Publicar (sem instalar nada no Mac)
-1. Crie um repositório no GitHub (pode ser privado) e suba todos os arquivos desta pasta — **menos** um eventual `.streamlit/secrets.toml`.
-2. Em **share.streamlit.io** → *Create app* → escolha o repositório, branch `main`, arquivo `app.py`.
-3. Em *Advanced settings → Secrets*, cole o conteúdo de `.streamlit/secrets.toml.example` com suas chaves reais.
-4. *Deploy*. No celular, abra o link e permita o microfone.
+## Próximas ideias
+"Repita comigo" · interromper a parceira enquanto ela fala · caderno de frases com revisão · gráfico de evolução · bot no Telegram · avatar em vídeo.
 
-## Login com Google
-1. Google Cloud Console → *APIs & Services → Credentials → Create credentials → OAuth client ID* → tipo **Web application**.
-2. Em *Authorized redirect URIs*, coloque `https://tony-english-practice.streamlit.app/oauth2callback`.
-3. Copie o *Client ID* e o *Client secret* para a seção `[auth]` dos Secrets, junto com um `cookie_secret` aleatório.
-4. Em `ALLOWED_EMAILS`, liste os e-mails que podem entrar.
+---
 
-## Ajustes rápidos (config.py)
-- Mais qualidade na conversa: `CHAT_MODEL = "claude-sonnet-5-5"`.
-- Outra voz grátis: `EDGE_VOICE` (ex.: en-US-AndrewNeural, en-GB-SoniaNeural).
-- Velocidade do "ouvir devagar": `EDGE_RATE_SLOW`.
-- Nova situação: adicione uma linha em `SCENARIOS` no `prompts.py`.
-
-## Manter o app acordado
-`.github/workflows/keep-awake.yml` roda a cada 6 horas: abre os apps num navegador e, se algum estiver dormindo, clica em "Yes, get this app back up". Para rodar na hora: GitHub → Actions → "Manter apps acordados" → Run workflow.
-Opcional: com o secret `DATABASE_URL` no repositório (Settings → Secrets and variables → Actions), ele também acorda o banco Neon.
+<sub>Construído com a ajuda do Claude (Anthropic). Ilustrações originais geradas com IA; nenhum personagem de marca. Vídeos exibidos a partir de playlists públicas do YouTube, sem cópia de conteúdo.</sub>

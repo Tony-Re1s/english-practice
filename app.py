@@ -51,7 +51,7 @@ def family_signup() -> None:
     with st.form("signup"):
         st.markdown("#### 1️⃣ Quem vai usar")
         parent = st.text_input("Seu nome", placeholder="ex.: Ana")
-        child = st.text_input("Nome da criança", placeholder="ex.: Matheus",
+        child = st.text_input("Nome da criança", placeholder="ex.: Lucas",
                               help="É o nome que o robozinho Bip vai usar. Pode ser só o primeiro nome ou um apelido.")
         st.markdown("#### 2️⃣ Seu PIN de pais")
         st.caption("4 números para entrar na área dos pais (limites, relatórios, conversas). "
@@ -1025,7 +1025,7 @@ def users_view() -> None:
 def new_person_form() -> None:
     st.markdown("#### ➕ Cadastrar pessoa")
     with st.form("u_new_form"):
-        name = st.text_input("Nome", placeholder="ex.: Matheus")
+        name = st.text_input("Nome", placeholder="ex.: Lucas")
         em = st.text_input("E-mail do Google", placeholder="nome@gmail.com")
         kind = st.segmented_control("Quem é?", ["kid", "adult"], default="kid",
                                     format_func=lambda k: {"kid": "🚀 Criança", "adult": "🧑 Adulto"}[k])

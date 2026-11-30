@@ -2,7 +2,7 @@
 (definido pelo adulto: o admin, na tela Usuários, ou os pais, na área dos pais).
 
 Preferências (ep_prefs):
-  meta     — {"goal": 5, "prize": "🍦 Um sorvete com o tio Tony"}      (configuração, por criança)
+  meta     — {"goal": 5, "prize": "🍦 Um sorvete no fim de semana"}      (configuração, por criança)
   premios  — [{"week": "2026-W48", "prize": "...", "at": "...", "delivered": false}, ...]   (histórico)
 """
 import json

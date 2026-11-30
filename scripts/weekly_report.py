@@ -26,7 +26,8 @@ def main() -> int:
             continue
         name = report.display_name(em)
         log = notify.send_report(cfg, name, report.family_report(em))
-        print(f"{name}: " + " · ".join(log))
+        # o registro do GitHub Actions é público: sem nome, sem e-mail e sem detalhe do erro
+        print("conta infantil: " + " · ".join(l.split(":")[0].split(" para ")[0] for l in log))
         sent += sum(1 for x in log if x.startswith("✅"))
     print(f"Pronto: {sent} envio(s).")
     return 0

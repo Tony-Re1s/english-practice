@@ -29,12 +29,12 @@ def main() -> int:
     with sync_playwright() as p:
         browser = p.chromium.launch()
         page = browser.new_page()
-        for url in URLS:
+        for i, url in enumerate(URLS, 1):   # log público: sem o endereço dos apps
             try:
-                print(f"{url}: {visit(page, url)}")
+                print(f"app {i}: {visit(page, url)}")
             except Exception as e:
                 failures += 1
-                print(f"{url}: ERRO {e}")
+                print(f"app {i}: ERRO {type(e).__name__}")
         browser.close()
     return 1 if failures == len(URLS) else 0
 

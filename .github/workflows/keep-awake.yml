@@ -10,8 +10,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      # Apps a visitar (separe por vírgula). O crm-phd também precisa ser público, e já é.
-      APP_URLS: "https://tony-english-practice.streamlit.app/,https://crm-phd.streamlit.app/"
+      # Apps a visitar (separe por vírgula): ficam no Secret APP_URLS, fora do código público.
+      APP_URLS: ${{ secrets.APP_URLS }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
